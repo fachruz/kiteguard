@@ -95,6 +95,8 @@ anchor-x402 through a passkey-approved Passport session (caps $0.01/tx,
 $0.05 total), tx `0x9dc5e653…ffb35b`. Full evidence in
 `docs/live-payment.md`.
 
+Public benchmark: **100/100** policy cases (allow/warn/injection/denylist/caps/budget/TTL) — run `node dist/benchmark/run.js`, details in `BENCHMARK.md`.
+
 ```bash
 npm run build && node dist/demo/graph-export.js
 # prints BOTH graphs for the three demo scenes, verifies the audit
