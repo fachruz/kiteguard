@@ -1,7 +1,7 @@
 # KiteGuard — a shopping agent with a chaperone
 
 **Track:** SERV Hackathon Edition 02 — **Kite** (with GoKiteAI)
-**Stack:** SERV Reasoning (OpenServ) · Kite Agent Passport (`kpass`) · TypeScript
+**Stack:** SERV Reasoning + SERV Graphs (OpenServ) · Kite Agent Passport (`kpass`) · x402 · TypeScript
 
 ## Pitch
 
@@ -60,6 +60,46 @@ for why, with the evidence.
 - an honest but over-budget premium request → **BLOCKED** by the
   per-transaction cap.
 
+## Two graphs — one decides, one proves
+
+The same workflow also runs as a **SERV Graph** on OpenServ (Graph
+Sharding): intent → SERV plan → catalog → ranking → policy verdicts →
+Kite session → x402 payment, each step a visible, auditable node.
+The repo now exports that exact shape itself — and a second graph
+over the same trail:
+
+**Graph 1 · Decision graph (`src/graph.ts`) — decides.**
+Turns a run's receipt trail into a node/edge graph (JSON) where
+every `ALLOW` / `WARN` / `BLOCK` node carries the deterministic rule
+that decided it, kept apart from SERV's explanation — the same split
+the receipts enforce, in graph form.
+
+**Graph 2 · Audit graph (`src/audit-graph.ts`) — proves.**
+Seals every receipt into a SHA-256 hash chain: each node's hash
+binds its contents (timestamp, step, deciding rule, SERV
+explanation, data) to the previous node's hash. Edit, delete,
+insert, or reorder any receipt after the fact and verification
+fails at that node — a `BLOCK` cannot be quietly rewritten into an
+`ALLOW`. Pin the head hash anywhere public and the whole trail
+behind it is tamper-evident, checkable by anyone holding the
+receipts, with no trust in the agent.
+
+```bash
+npm run build && node dist/demo/graph-export.js
+# prints BOTH graphs for the three demo scenes, verifies the audit
+# chain on the spot, and writes receipts/decision-graphs.json +
+# receipts/audit-graphs.json
+```
+
+## Builder Rewards (Dec 2026 – Feb 2027)
+
+KiteGuard continues past the hackathon in the **Kite × SERV Builder
+Rewards** pilot: ship a meaningful improvement every month, in
+public. December's ship is the two-graph export above — the decision trail
+the SERV Graph shows, now reproducible from this repo alone, plus
+the hash-sealed audit graph that makes that trail tamper-evident,
+with tests pinning both graph shapes to the real run flow.
+
 ## Architecture
 
 ```
@@ -68,14 +108,19 @@ src/
   policy.ts    deterministic policy engine (caps, denylist, injection screen)
   kite.ts      Kite Passport adapter: kpass CLI (live) + mock implementation
   receipts.ts  audit log — deciding rule vs. model explanation, kept separate
+  graph.ts     decision-graph export: receipt trail → SERV-Graph-shaped nodes/edges
+  audit-graph.ts audit-graph export: receipts sealed into a SHA-256 hash chain + verification
   agent.ts     orchestrator: intent → plan → policy → session → pay → receipt
 demo/
   scenario.ts  the reproducible demo above
+  graph-export.ts  the three scenes as exported decision + audit graphs
 test/
   policy.test.ts  engine order, caps, TTL, obfuscated-injection corpus
   agent.test.ts   the three demo arcs end-to-end + running-total budget
   kite.test.ts    delegation schema pinned to the real CLI, TTL parsing
   serv.test.ts    live SERV client vs. a stub of the documented API
+  graph.test.ts   decision-graph shape, verdict parsing, blocked-run graph
+  audit-graph.test.ts hash-chain sealing, tamper/delete/reorder detection
 receipts/         JSONL audit logs written by runs (gitignored)
 ```
 
@@ -89,6 +134,7 @@ three; only the Kite transport changes.
 npm install
 npm test            # policy-engine unit tests
 npm run demo        # scripted scenario in mock mode
+npm run build && node dist/demo/graph-export.js   # decision + audit graphs for the same scenes
 cp .env.example .env   # add OPENSERV_API_KEY to use live SERV Reasoning
 ```
 
@@ -133,3 +179,4 @@ hackathon is spelled out in the submission write-up, as the rules ask.
 ## License
 
 MIT — see `LICENSE`.
+
