@@ -90,6 +90,11 @@ trail as `INTACT` with 2 BLOCK verdicts, 0 payments, head hash
 `81b6db9c…`, in 2.9s for $0.001 of inference. Specs for both graphs
 live in `graphs/`.
 
+First live payment landed 13 Dec 2026: **0.001 USDC on Base** to
+anchor-x402 through a passkey-approved Passport session (caps $0.01/tx,
+$0.05 total), tx `0x9dc5e653…ffb35b`. Full evidence in
+`docs/live-payment.md`.
+
 ```bash
 npm run build && node dist/demo/graph-export.js
 # prints BOTH graphs for the three demo scenes, verifies the audit
