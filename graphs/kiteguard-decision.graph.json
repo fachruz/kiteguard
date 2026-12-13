@@ -1,0 +1,14 @@
+{
+  "name": "KiteGuard Decision Graph — policy verdicts as nodes",
+  "platform": "OpenServ Graph Sharding",
+  "nodes": [
+    { "name": "plan", "type": "agent", "role": "SERV Reasoning turns the request into a budget-bound plan" },
+    { "name": "search", "type": "script", "role": "catalog search; listings are untrusted input" },
+    { "name": "ranking", "type": "agent", "role": "SERV ranking advice; the policy gate still decides" },
+    { "name": "policy", "type": "decision", "role": "deterministic ALLOW / WARN / BLOCK: injection screen, denylist, caps, session budget, TTL" },
+    { "name": "session", "type": "script", "role": "scoped Kite Passport spending session approved by passkey" },
+    { "name": "payment", "type": "script", "role": "x402 payment inside the approved session limits" }
+  ],
+  "repoModule": "src/graph.ts",
+  "pairedGraph": "graphs/kiteguard-audit.graph.json"
+}

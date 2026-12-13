@@ -84,6 +84,12 @@ fails at that node — a `BLOCK` cannot be quietly rewritten into an
 behind it is tamper-evident, checkable by anyone holding the
 receipts, with no trust in the agent.
 
+The audit graph also runs live on OpenServ as a second SERV Graph
+(`gr_6380f03e885a249e`): on 13 Dec 2026 it verified the poisoned-listing
+trail as `INTACT` with 2 BLOCK verdicts, 0 payments, head hash
+`81b6db9c…`, in 2.9s for $0.001 of inference. Specs for both graphs
+live in `graphs/`.
+
 ```bash
 npm run build && node dist/demo/graph-export.js
 # prints BOTH graphs for the three demo scenes, verifies the audit
@@ -111,6 +117,9 @@ src/
   graph.ts     decision-graph export: receipt trail → SERV-Graph-shaped nodes/edges
   audit-graph.ts audit-graph export: receipts sealed into a SHA-256 hash chain + verification
   agent.ts     orchestrator: intent → plan → policy → session → pay → receipt
+graphs/
+  kiteguard-decision.graph.json  decision graph spec (OpenServ Graph Sharding)
+  kiteguard-audit.graph.json     audit graph spec + verified live run (gr_6380f03e885a249e)
 demo/
   scenario.ts  the reproducible demo above
   graph-export.ts  the three scenes as exported decision + audit graphs
