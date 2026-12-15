@@ -68,11 +68,19 @@ Kite session → x402 payment, each step a visible, auditable node.
 The repo now exports that exact shape itself — and a second graph
 over the same trail:
 
-**Graph 1 · Decision graph (`src/graph.ts`) — decides.**
-Turns a run's receipt trail into a node/edge graph (JSON) where
-every `ALLOW` / `WARN` / `BLOCK` node carries the deterministic rule
-that decided it, kept apart from SERV's explanation — the same split
-the receipts enforce, in graph form.
+**Graph 1 · Decision graph — decides, live on OpenServ
+(`gr_2549766ae80c05f8`, "KiteGuard — Payment Policy Guard").**
+This graph executes on the platform, not just in this repo: injection
+screen (agent) → screening gate (script) → policy checks (script:
+denylist, per-transaction cap, session budget, session expiry) →
+outcome (script) → receipt writers. Its three exits are
+`ALLOW` / `QUEUE` / `BLOCK` — `QUEUE` is the owner-approval middle
+verdict (the repo engine calls the same state `WARN`). All three exits
+have executed live across 8 completed runs (4 BLOCK, 2 QUEUE, 2 ALLOW);
+latest run `cc6ebcc7` completed 2 Dec 2026 with a `QUEUE` verdict.
+`src/graph.ts` additionally exports the same decision trail as
+node/edge JSON from any run's receipts, each verdict node carrying the
+deterministic rule that decided it, kept apart from SERV's explanation.
 
 **Graph 2 · Audit graph (`src/audit-graph.ts`) — proves.**
 Seals every receipt into a SHA-256 hash chain: each node's hash
@@ -84,11 +92,13 @@ fails at that node — a `BLOCK` cannot be quietly rewritten into an
 behind it is tamper-evident, checkable by anyone holding the
 receipts, with no trust in the agent.
 
-The audit graph also runs live on OpenServ as a second SERV Graph
-(`gr_6380f03e885a249e`): on 13 Dec 2026 it verified the poisoned-listing
-trail as `INTACT` with 2 BLOCK verdicts, 0 payments, head hash
-`81b6db9c…`, in 2.9s for $0.001 of inference. Specs for both graphs
-live in `graphs/`.
+**Both graphs run live on OpenServ.** Graph 2, the audit graph
+(`gr_6380f03e885a249e`), verified the poisoned-listing trail on
+13 Dec 2026 as `INTACT` with 2 BLOCK verdicts, 0 payments, head hash
+`81b6db9c…`, in 2.9s for $0.001 of inference (run `ce8cc357`).
+Graph 1 (`gr_2549766ae80c05f8`) is the executing policy graph above.
+The repo exports mirror both shapes so anyone can reproduce them
+offline; specs live in `graphs/`.
 
 First live payment landed 13 Dec 2026: **0.001 USDC on Base** to
 anchor-x402 through a passkey-approved Passport session (caps $0.01/tx,
