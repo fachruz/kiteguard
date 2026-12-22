@@ -2,7 +2,8 @@
  * This exact file ships in two places, byte-identical:
  *   extension/policy.js  (loaded by the browser extension before injected.js)
  *   docs/policy.js       (loaded by the public try-it page)
- * CI (.github/workflows/policy-parity.yml) fails if the copies differ.
+ * test/policy-bypass.test.js and scripts/check-policy-parity.sh fail
+ * if the copies differ.
  * Deterministic rules decide; a model only explains.
  *
  * evaluate(method, params, origin, opts)

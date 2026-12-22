@@ -14,9 +14,9 @@ or **BLOCK**. Code decides; a model only explains.
   prompt. Manual install for now; use a throwaway profile with an
   empty/test wallet.
 - **One shared policy**: `docs/policy.js` and `extension/policy.js` are
-  byte-identical (policy v1.0.1); CI
-  (`.github/workflows/policy-parity.yml`) fails if they ever differ, and
-  `test/policy-bypass.test.js` pins the bypass cases (Permit2 nested
+  byte-identical (policy v1.0.1);
+  `scripts/check-policy-parity.sh` and `test/policy-bypass.test.js` fail
+  if they ever differ, and the tests pin the bypass cases (Permit2 nested
   allowances, DAI-style `allowed:true`, `increaseAllowance`,
   `wallet_sendCalls` batches, `eth_signTransaction`, unknown methods).
 
