@@ -139,7 +139,10 @@ decides. It sealed 5 real extension receipts (QUEUE decisions on
 PancakeSwap, exported at the user's request) and completed `INTACT`
 with head hash `ceda04be…` — byte-identical to the canonical local
 seal from `src/audit-graph.ts` — at $0.00 run cost
-(run `948ae3e8`).
+(run `948ae3e8`). The full mainnet trail of that day — extension
+BLOCK/override/QUEUE on PancakeSwap, user-requested receipt export,
+canonical seal, OpenServ INTACT — is recorded in
+[`docs/mainnet-trail-22dec2026.md`](docs/mainnet-trail-22dec2026.md).
 
 First live payment landed 13 Dec 2026: **0.001 USDC on Base** to
 anchor-x402 through a passkey-approved Passport session (caps $0.01/tx,
