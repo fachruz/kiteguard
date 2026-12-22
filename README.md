@@ -130,6 +130,17 @@ Graph 1 (`gr_2549766ae80c05f8`) is the executing policy graph above.
 The repo exports mirror both shapes so anyone can reproduce them
 offline; specs live in `graphs/`.
 
+**Audit graph v2 — fully deterministic.** The original audit graph's
+DECISION node later started failing on the platform (HTTP 402 despite
+available workspace credit), so on 22 Dec 2026 the seal moved to
+"KiteGuard Audit Graph v2 — deterministic receipt seal"
+(`gr_206a5109c0b617fb`), where every node is a SCRIPT and code alone
+decides. It sealed 5 real extension receipts (QUEUE decisions on
+PancakeSwap, exported at the user's request) and completed `INTACT`
+with head hash `ceda04be…` — byte-identical to the canonical local
+seal from `src/audit-graph.ts` — at $0.00 run cost
+(run `948ae3e8`).
+
 First live payment landed 13 Dec 2026: **0.001 USDC on Base** to
 anchor-x402 through a passkey-approved Passport session (caps $0.01/tx,
 $0.05 total), tx `0x9dc5e653…ffb35b`. Full evidence in
