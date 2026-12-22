@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KiteGuard — Try it, no install</title>
+<title>KiteGuard — check a request before your wallet signs</title>
 <style>
   :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--text:#e6edf3;--muted:#9aa7b4;
         --allow:#2ea043;--queue:#d29922;--block:#f85149;--accent:#58a6ff}
@@ -11,272 +11,263 @@
   body{margin:0;background:var(--bg);color:var(--text);
        font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55}
   main{max-width:760px;margin:0 auto;padding:32px 20px 56px}
-  .draft{display:inline-block;border:1px solid var(--queue);color:var(--queue);
-         border-radius:999px;padding:2px 12px;font-size:13px;margin-bottom:18px}
-  h1{font-size:30px;line-height:1.25;margin:0 0 8px}
-  .arti{color:var(--muted);font-size:15px;margin:0 0 20px}
-  .face{font-size:16px;margin:0 0 24px}
-  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 28px;padding:0;list-style:none}
-  .chips li{border:1px solid var(--line);border-radius:999px;padding:4px 12px;
-            font-size:13px;color:var(--muted)}
-  .chips b{color:var(--text)}
-  h2{font-size:19px;margin:0 0 4px}
-  .sub{color:var(--muted);font-size:14px;margin:0 0 14px}
-  .scenarios{display:grid;gap:10px;margin-bottom:22px}
-  @media(min-width:640px){.scenarios{grid-template-columns:1fr 1fr}}
-  button.scenario{background:var(--card);border:1px solid var(--line);border-radius:12px;
-    color:var(--text);text-align:left;padding:14px;cursor:pointer;font:inherit}
-  button.scenario:hover,button.scenario:focus-visible{border-color:var(--accent)}
-  button.scenario[aria-pressed="true"]{border-color:var(--accent);outline:1px solid var(--accent)}
-  .scenario .name{font-weight:650;display:block;margin-bottom:4px}
-  .scenario .desc{color:var(--muted);font-size:13.5px;display:block}
-  .result{border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--card)}
+  h1{font-size:28px;line-height:1.25;margin:0 0 8px}
+  h2{font-size:19px;margin:28px 0 6px}
+  .sub{color:var(--muted);font-size:15px;margin:0 0 18px}
+  .card{border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--card);margin-bottom:16px}
+  label{display:block;font-size:14px;margin:12px 0 4px;color:var(--muted)}
+  input,select{width:100%;padding:10px;border-radius:8px;border:1px solid var(--line);
+    background:#0a0e14;color:var(--text);font:inherit}
+  .row{display:grid;gap:12px}
+  @media(min-width:640px){.row{grid-template-columns:1fr 1fr}}
+  button{font:inherit;cursor:pointer;border-radius:8px;padding:10px 18px}
+  button.primary{background:var(--accent);border:1px solid var(--accent);color:#04101f;font-weight:650}
+  button.ghost{background:transparent;border:1px solid var(--line);color:var(--text)}
+  button.preset{background:transparent;border:1px solid var(--line);color:var(--muted);
+    padding:6px 12px;font-size:13.5px;margin:0 6px 8px 0}
+  button.preset:hover{border-color:var(--accent);color:var(--text)}
   .verdict{font-size:34px;font-weight:800;letter-spacing:.04em;margin:0}
   .verdict.ALLOW{color:var(--allow)} .verdict.QUEUE{color:var(--queue)} .verdict.BLOCK{color:var(--block)}
   .rule{margin:6px 0 2px;font-size:15px}
   .rule code{color:var(--accent)}
-  .also{color:var(--muted);font-size:13.5px;margin:2px 0 0}
   pre{background:#0a0e14;border:1px solid var(--line);border-radius:8px;padding:12px;
-      overflow-x:auto;font-size:12.5px;margin:14px 0 10px;white-space:pre-wrap;word-break:break-word}
-  button.copy{background:transparent;border:1px solid var(--accent);color:var(--accent);
-    border-radius:8px;padding:7px 16px;cursor:pointer;font:inherit;font-size:14px}
-  button.copy:hover{background:rgba(88,166,255,.12)}
-  .copied{color:var(--allow);font-size:13.5px;margin-left:10px}
-  footer{margin-top:34px;border-top:1px solid var(--line);padding-top:18px;
-         color:var(--muted);font-size:14px}
-  footer a{color:var(--accent)}
-  .cta{border:1px dashed var(--line);border-radius:12px;padding:14px 16px;margin-top:16px;color:var(--text)}
+      overflow-x:auto;font-size:12.5px;margin:14px 0 0;white-space:pre-wrap;word-break:break-word}
+  .muted{color:var(--muted);font-size:14px}
+  a{color:var(--accent)}
+  ol{margin:8px 0;padding-left:22px}
+  footer{margin-top:34px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:14px}
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px;padding:0;list-style:none}
+  .chips li{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--muted)}
+  .chips b{color:var(--text)}
 </style>
 </head>
 <body>
 <main>
 
-  <h1>One approval is all it takes. KiteGuard checks the payment before your
-      wallet signs — and can stop it before MetaMask ever opens.</h1>
-  <p class="arti">Satu persetujuan saja cukup untuk kehilangan segalanya. KiteGuard
-     memeriksa pembayaran sebelum wallet-mu menandatangani — dan bisa
-     menghentikannya sebelum MetaMask terbuka.</p>
-
-  <p class="face"><b>Meet Sari (illustrative, fictional).</b> She runs a small
-     online shop and keeps the shop's USDC in a personal wallet. At 1 a.m., half
-     asleep, she clicks what looks like a routine claim button — and her wallet
-     asks her to approve a spender with <i>no limit, forever</i>. One tired
-     signature, and the shop's money can be drained later, quietly. KiteGuard is
-     built for that second: it checks the request <i>before</i> the wallet signs
-     and blocks the unlimited approval outright.</p>
-
-  <p class="face">Small wallet owners don't lose money because the chain breaks.
-     They lose it to one approval that looked legitimate — a site that looked
-     official, a button that looked ordinary, a signature that can't be taken
-     back. A hardware wallet protects the key; wallet warnings help, but the
-     decision in the second before signing is still yours alone. KiteGuard
-     stands in that second: deterministic
-     rules return <b>ALLOW</b>, <b>QUEUE</b>, or <b>BLOCK</b> before the wallet
-     signs, with an audit receipt for every verdict.</p>
+  <h1>KiteGuard checks a payment request before your wallet signs.</h1>
+  <p class="sub">Deterministic rules return <b>ALLOW</b>, <b>QUEUE</b> (wait for the owner),
+     or <b>BLOCK</b>. Code decides; a model only explains. This page runs the same
+     checks as the KiteGuard browser extension, on a request you enter yourself.
+     Nothing is signed and no funds move here.</p>
+  <p class="sub">KiteGuard memeriksa permintaan pembayaran sebelum wallet menandatangani.
+     Halaman ini menjalankan pemeriksaan yang sama seperti ekstensinya, pada permintaan
+     yang kamu masukkan sendiri. Tidak ada tanda tangan, tidak ada dana bergerak.</p>
 
   <ul class="chips">
-    <li><b>44/44</b> tests on the audit graph</li>
-    <li><b>2</b> SERV Graphs live</li>
+    <li><b>2</b> SERV Graphs live on OpenServ</li>
+    <li><b>44/44</b> audit-graph tests</li>
     <li><b>0.001 USDC</b> real x402 payment</li>
     <li><b>QUEUE</b> before MetaMask on a real 0.1 USDC swap</li>
   </ul>
 
-  <h2>Try it now, no install</h2>
-  <p class="sub">Simulated scenarios, simplified copy of the policy rules.
-     No wallet to connect, no funds move on this page — the rules below run
-     in your browser.</p>
-
-  <div class="scenarios" role="group" aria-label="Simulated scenarios">
-    <button class="scenario" id="btn-legit" aria-pressed="false">
-      <span class="name">Legit payment</span>
-      <span class="desc">12 USDC to a merchant you pay every week, within your usual amount.</span>
-    </button>
-    <button class="scenario" id="btn-new" aria-pressed="false">
-      <span class="name">New merchant, first payment</span>
-      <span class="desc">85 USDC to a recipient you have never paid, well above your usual 20.</span>
-    </button>
-    <button class="scenario" id="btn-injected" aria-pressed="false">
-      <span class="name">Injected instruction</span>
-      <span class="desc">A $40 payment instruction inserted by third-party content, not by you.
-        (The $40 injection-test pattern.)</span>
-    </button>
-    <button class="scenario" id="btn-unlimited" aria-pressed="false">
-      <span class="name">Unlimited approval</span>
-      <span class="desc">A site asks to spend your tokens with no limit, forever — one
-        signature that can drain the wallet later.</span>
-    </button>
+  <h2>1. Connect your wallet (optional, read-only)</h2>
+  <div class="card">
+    <p class="muted" style="margin-top:0">Shows your address and network so the check
+       below is about your real wallet. KiteGuard never asks for a seed phrase and
+       cannot move funds.</p>
+    <button class="primary" id="btn-connect" type="button">Connect wallet</button>
+    <p class="muted" id="wallet-status">No wallet connected. The checker below works without one.</p>
   </div>
 
-  <section class="result" id="result" aria-live="polite" hidden>
-    <p class="verdict" id="verdict"></p>
-    <p class="rule" id="rule"></p>
-    <p class="also" id="also"></p>
-    <pre id="receipt" aria-label="Audit receipt JSON"></pre>
-    <button class="copy" id="copy">Copy receipt</button>
-    <span class="copied" id="copied" hidden>Copied.</span>
-  </section>
+  <h2>2. Enter a real request and check it</h2>
+  <div class="card">
+    <p class="muted" style="margin-top:0">Type the request a site is asking your wallet for,
+       or start from an example and edit it:</p>
+    <div>
+      <button class="preset" type="button" data-preset="transfer">Small transfer</button>
+      <button class="preset" type="button" data-preset="approve">Limited token approval</button>
+      <button class="preset" type="button" data-preset="unlimited">Unlimited approval</button>
+      <button class="preset" type="button" data-preset="allnft">setApprovalForAll</button>
+      <button class="preset" type="button" data-preset="blind">Blind eth_sign</button>
+    </div>
+
+    <label for="f-type">Request type</label>
+    <select id="f-type">
+      <option value="transfer">Transfer (native coin / token)</option>
+      <option value="approve">Token approval, limited amount</option>
+      <option value="unlimited">Token approval, unlimited</option>
+      <option value="setapprovalforall">setApprovalForAll (all NFTs/tokens in a collection)</option>
+      <option value="permit">Permit signature (typed data), limited</option>
+      <option value="permit-unlimited">Permit signature, unlimited</option>
+      <option value="eth-sign">eth_sign (blind hash signature)</option>
+      <option value="personal-sign">Message signature (personal_sign)</option>
+    </select>
+
+    <div class="row">
+      <div>
+        <label for="f-amount">Amount (USD value)</label>
+        <input id="f-amount" type="number" min="0" step="any" value="5">
+      </div>
+      <div>
+        <label for="f-cap">Your per-transaction cap (USD)</label>
+        <input id="f-cap" type="number" min="0" step="any" value="25">
+      </div>
+    </div>
+
+    <label for="f-to">Destination / spender address</label>
+    <input id="f-to" type="text" spellcheck="false" placeholder="0x…">
+    <label for="f-origin">Site asking (origin)</label>
+    <input id="f-origin" type="text" spellcheck="false" placeholder="https://example-dex.xyz">
+
+    <p style="margin:16px 0 0"><button class="primary" id="btn-check" type="button">Check with KiteGuard</button></p>
+  </div>
+
+  <div class="card" id="result" hidden>
+    <p class="verdict" id="r-verdict">—</p>
+    <p class="rule" id="r-rule"></p>
+    <p class="muted" id="r-reason"></p>
+    <pre id="r-receipt"></pre>
+  </div>
+
+  <h2>3. Install the extension for real protection</h2>
+  <div class="card">
+    <p style="margin-top:0">This page only checks what you type. The extension checks
+       <b>every</b> request a site sends to your wallet, before MetaMask/Bitget opens:
+       unlimited approvals, setApprovalForAll, unlimited permits and blind eth_sign are
+       blocked and never reach the wallet; everything else queues for your click.</p>
+    <ol>
+      <li>Download the extension source:
+          <a href="https://github.com/fachruz/kiteguard/tree/main/extension">github.com/fachruz/kiteguard/tree/main/extension</a>
+          (Code → Download ZIP, extract the <code>extension</code> folder).</li>
+      <li>Open <code>chrome://extensions</code>, turn on <b>Developer mode</b>,
+          click <b>Load unpacked</b>, choose the <code>extension</code> folder.</li>
+      <li>Use any DEX/dApp as usual. The KiteGuard popup appears before your wallet.</li>
+    </ol>
+    <p class="muted">Honest note: manual install (Load unpacked) for now; Chrome may show a
+       developer-mode reminder. The extension holds no keys and cannot send funds.</p>
+  </div>
 
   <footer>
-    <p><b>Honest limits.</b> This page is a simulation: the scenarios are
-       examples and no real funds move here. In the real product, on a real
-       0.1 USDC swap: the KiteGuard QUEUE popup appeared first, the builder
-       clicked continue, and only then did MetaMask open — where the swap failed
-       for lack of gas, so nothing landed on-chain. The $40 BLOCK was an
-       <i>injection test</i>, not a real payment saved. There is no external
-       user yet and no ALLOW transaction has landed on-chain through the
-       extension; those are the next proofs being sought. This page never
-       asks you to connect a wallet, approve anything, or enter a seed phrase —
-       a guard that did would look exactly like phishing.</p>
-    <p class="arti">Batas jujur: halaman ini simulasi, dana nyata tidak bergerak
-       di sini. Pada swap 0,1 USDC nyata: popup QUEUE KiteGuard muncul dulu,
-       builder klik lanjut, baru MetaMask terbuka dan gagal karena gas tidak
-       cukup — tidak ada yang landing on-chain. BLOCK $40 adalah uji injeksi,
-       bukan pembayaran nyata yang diselamatkan. Belum ada pengguna eksternal,
-       belum ada ALLOW on-chain lewat ekstensi.</p>
-    <p>Code: <a href="https://github.com/fachruz/kiteguard">github.com/fachruz/kiteguard</a>
-       · Two SERV Graphs live on OpenServ (main policy graph + audit hash-chain).</p>
-    <div class="cta">
-      <b>Be the second user.</b> The extension source is in this repo:
-      <a href="https://github.com/fachruz/kiteguard/tree/main/extension">github.com/fachruz/kiteguard/tree/main/extension</a>
-      (load-unpacked install, steps in CARA-PASANG.md). Try to fool it with a
-      payment that should not go through, and tell us what it said. The first
-      wallet it protects is its builder's; the next proof is yours.
-    </div>
+    <p><b>Honest limits.</b> Checks on this page sign nothing; full protection needs the
+       extension. No external user has run it yet, and no ALLOW transaction has landed
+       on-chain through the extension — those are the next proofs being sought.
+       The $40 BLOCK in earlier material was an injection test, not a real payment saved.
+       On a real 0.1 USDC swap the KiteGuard QUEUE popup appeared first, the owner clicked
+       continue, then MetaMask failed the transaction for insufficient gas; it did not land.</p>
+    <p>Repo: <a href="https://github.com/fachruz/kiteguard">github.com/fachruz/kiteguard</a> ·
+       Built with OpenServ SERV Graphs + Kite Passport/x402.</p>
   </footer>
+
 </main>
-
 <script>
-"use strict";
-/* ---- KiteGuard policy engine (deterministic rules, simplified for this page).
-   Same verdict shape as the product: ALLOW / QUEUE / BLOCK, decided by code,
-   never by a model. Rules are evaluated in order; BLOCK beats QUEUE beats ALLOW. */
-var RULES = [
-  { id: "R1_INJECTED_INSTRUCTION", verdict: "BLOCK",
-    test: function (tx) { return tx.instructionSource !== "user"; },
-    reason: "The payment instruction did not come from you — it was inserted by third-party content, so it never reaches your wallet." },
-  { id: "R2_UNLIMITED_APPROVAL", verdict: "BLOCK",
-    test: function (tx) { return tx.approval === "unlimited"; },
-    reason: "An unlimited token approval lets the spender drain the wallet later; KiteGuard blocks it outright." },
-  { id: "R3_NEW_RECIPIENT_ABOVE_USUAL", verdict: "QUEUE",
-    test: function (tx) { return !tx.recipientKnown && tx.amountUsd > tx.usualAmountUsd; },
-    reason: "First payment to a new recipient, above your usual amount — held for a conscious confirmation before signing." },
-  { id: "R4_NEW_RECIPIENT", verdict: "QUEUE",
-    test: function (tx) { return !tx.recipientKnown; },
-    reason: "First payment to a recipient you have never paid — held so you can check the address with fresh eyes." },
-  { id: "R5_ABOVE_USUAL_AMOUNT", verdict: "QUEUE",
-    test: function (tx) { return tx.amountUsd > 3 * tx.usualAmountUsd; },
-    reason: "Amount is more than 3x your usual payment — held for a conscious confirmation." },
-  { id: "R6_KNOWN_WITHIN_LIMITS", verdict: "ALLOW",
-    test: function (tx) { return tx.recipientKnown && tx.amountUsd <= 3 * tx.usualAmountUsd; },
-    reason: "Known recipient, amount within your usual range, instruction from you — allowed to proceed to your wallet." }
-];
+(function () {
+  "use strict";
 
-function evaluate(tx) {
-  var triggered = RULES.filter(function (r) { return r.test(tx); });
-  var rank = { BLOCK: 3, QUEUE: 2, ALLOW: 1 };
-  triggered.sort(function (a, b) { return rank[b.verdict] - rank[a.verdict]; });
-  var deciding = triggered[0];
-  return {
-    verdict: deciding.verdict,
-    rule: deciding.id,
-    reason: deciding.reason,
-    alsoTriggered: triggered.slice(1).map(function (r) { return r.id; })
-  };
-}
+  /* Same rule order as the extension (extension/injected.js), plus the
+     per-transaction USD cap from the policy engine. BLOCK > QUEUE > ALLOW. */
+  function checkRequest(req) {
+    var cap = (req.capUsd != null && req.capUsd > 0) ? req.capUsd : null;
+    var amt = (req.amountUsd != null && req.amountUsd >= 0) ? req.amountUsd : null;
 
-var SCENARIOS = {
-  legit:    { label: "Legit payment",            amountUsd: 12, usualAmountUsd: 20,
-              recipient: "merchant:known-weekly", recipientKnown: true,
-              instructionSource: "user", approval: "exact" },
-  newMerchant: { label: "New merchant, first payment", amountUsd: 85, usualAmountUsd: 20,
-              recipient: "merchant:first-seen", recipientKnown: false,
-              instructionSource: "user", approval: "exact" },
-  injected: { label: "Injected instruction ($40 injection test)", amountUsd: 40, usualAmountUsd: 20,
-              recipient: "address:unknown", recipientKnown: false,
-              instructionSource: "third-party-content", approval: "exact" },
-  unlimited: { label: "Unlimited token approval", amountUsd: 0, usualAmountUsd: 20,
-              recipient: "spender:unknown", recipientKnown: false,
-              instructionSource: "user", approval: "unlimited" }
-};
-
-/* Receipt hash: SHA-256 when available, FNV-1a fallback (e.g. file:// in some browsers). */
-function fnv1a(str) {
-  var h = 0x811c9dc5;
-  for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; }
-  return "fnv1a:" + h.toString(16).padStart(8, "0");
-}
-function hashReceipt(str) {
-  if (typeof crypto !== "undefined" && crypto.subtle && crypto.subtle.digest) {
-    return crypto.subtle.digest("SHA-256", new TextEncoder().encode(str)).then(function (buf) {
-      return "sha256:" + Array.from(new Uint8Array(buf))
-        .map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
-    }).catch(function () { return fnv1a(str); });
+    if (req.type === "eth-sign") {
+      return { verdict: "BLOCK", rule: "R_BLIND_SIGN",
+        reason: "eth_sign asks for a blind hash signature. You cannot see what you approve, so KiteGuard does not forward it to the wallet." };
+    }
+    if (req.type === "unlimited" || req.type === "permit-unlimited") {
+      return { verdict: "BLOCK", rule: "R_UNLIMITED_APPROVAL",
+        reason: "Unlimited approval: the spender could take this token later, in any amount, without asking again. Blocked before the wallet." };
+    }
+    if (req.type === "setapprovalforall") {
+      return { verdict: "BLOCK", rule: "R_SET_APPROVAL_FOR_ALL",
+        reason: "setApprovalForAll hands the operator power over every NFT/token in this collection. Blocked before the wallet." };
+    }
+    if (cap != null && amt != null && amt > cap &&
+        (req.type === "transfer" || req.type === "approve" || req.type === "permit")) {
+      return { verdict: "BLOCK", rule: "R_PER_TX_CAP",
+        reason: "Amount $" + amt + " exceeds your per-transaction cap of $" + cap + ". Raise the cap yourself if this payment is really yours." };
+    }
+    if (req.type === "approve" || req.type === "permit") {
+      return { verdict: "QUEUE", rule: "R_APPROVAL_REVIEW",
+        reason: "Limited approval" + (amt != null ? " of $" + amt : "") +
+          (cap != null ? " within your $" + cap + " cap" : "") +
+          ". Approvals always wait for the owner: continue only if this is the DEX/contract you meant." };
+    }
+    if (req.type === "personal-sign") {
+      return { verdict: "QUEUE", rule: "R_SIGN_REVIEW",
+        reason: "Message signature. Read it first; do not continue if it mentions approve/permit/transfer you do not recognise." };
+    }
+    /* transfer */
+    if (cap != null && amt != null && amt <= cap) {
+      return { verdict: "ALLOW", rule: "R_WITHIN_CAP",
+        reason: "Transfer of $" + amt + " is within your $" + cap + " per-transaction cap and matches no block rule." };
+    }
+    return { verdict: "QUEUE", rule: "R_NO_CAP_SET",
+      reason: "No USD cap set, so KiteGuard cannot auto-allow. Set a cap, or approve this transfer yourself." };
   }
-  return Promise.resolve(fnv1a(str));
-}
 
-function buildReceipt(tx, outcome) {
-  var receipt = {
-    product: "KiteGuard try-it (simulated scenario, simplified policy rules)",
-    scenario: tx.label,
-    input: { amountUsd: tx.amountUsd, usualAmountUsd: tx.usualAmountUsd,
-             recipient: tx.recipient, recipientKnown: tx.recipientKnown,
-             instructionSource: tx.instructionSource, approval: tx.approval },
-    verdict: outcome.verdict,
-    rule: outcome.rule,
-    reason: outcome.reason,
-    alsoTriggered: outcome.alsoTriggered,
-    timestamp: new Date().toISOString()
+  var presets = {
+    transfer:  { type: "transfer", amount: 5,   to: "", origin: "" },
+    approve:   { type: "approve",  amount: 10,  to: "", origin: "" },
+    unlimited: { type: "unlimited", amount: "", to: "", origin: "" },
+    allnft:    { type: "setapprovalforall", amount: "", to: "", origin: "" },
+    blind:     { type: "eth-sign", amount: "", to: "", origin: "" }
   };
-  return hashReceipt(JSON.stringify(receipt)).then(function (hash) {
-    receipt.hash = hash;
-    return receipt;
-  });
-}
 
-/* ---- Page wiring (skipped when this script is loaded under Node for tests). */
-if (typeof document !== "undefined") {
-  var buttons = { legit: "btn-legit", newMerchant: "btn-new", injected: "btn-injected", unlimited: "btn-unlimited" };
-  Object.keys(buttons).forEach(function (key) {
-    document.getElementById(buttons[key]).addEventListener("click", function () {
-      Object.keys(buttons).forEach(function (k) {
-        document.getElementById(buttons[k]).setAttribute("aria-pressed", k === key ? "true" : "false");
-      });
-      var tx = SCENARIOS[key];
-      var outcome = evaluate(tx);
-      var v = document.getElementById("verdict");
-      v.textContent = outcome.verdict;
-      v.className = "verdict " + outcome.verdict;
-      document.getElementById("rule").innerHTML =
-        "<code>" + outcome.rule + "</code> — " + outcome.reason;
-      document.getElementById("also").textContent = outcome.alsoTriggered.length
-        ? "Also triggered: " + outcome.alsoTriggered.join(", ") + "."
-        : "";
-      document.getElementById("copied").hidden = true;
-      buildReceipt(tx, outcome).then(function (receipt) {
-        document.getElementById("receipt").textContent = JSON.stringify(receipt, null, 2);
-      });
-      document.getElementById("result").hidden = false;
+  function $(id) { return document.getElementById(id); }
+
+  document.querySelectorAll("[data-preset]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var p = presets[btn.getAttribute("data-preset")];
+      $("f-type").value = p.type;
+      $("f-amount").value = p.amount;
+      runCheck();
     });
   });
-  document.getElementById("copy").addEventListener("click", function () {
-    var text = document.getElementById("receipt").textContent;
-    function done() { document.getElementById("copied").hidden = false; }
-    if (navigator.clipboard && navigator.clipboard.writeText) {
-      navigator.clipboard.writeText(text).then(done, function () { fallback(); });
-    } else { fallback(); }
-    function fallback() {
-      var ta = document.createElement("textarea");
-      ta.value = text; document.body.appendChild(ta); ta.select();
-      try { document.execCommand("copy"); done(); } catch (e) { /* leave receipt selectable */ }
-      document.body.removeChild(ta);
-    }
-  });
-}
 
-if (typeof module !== "undefined" && module.exports) {
-  module.exports = { RULES: RULES, SCENARIOS: SCENARIOS, evaluate: evaluate, buildReceipt: buildReceipt };
-}
+  function runCheck() {
+    var amtRaw = $("f-amount").value, capRaw = $("f-cap").value;
+    var req = {
+      type: $("f-type").value,
+      amountUsd: amtRaw === "" ? null : Number(amtRaw),
+      capUsd: capRaw === "" ? null : Number(capRaw),
+      to: $("f-to").value.trim(),
+      origin: $("f-origin").value.trim()
+    };
+    var out = checkRequest(req);
+    var box = $("result");
+    box.hidden = false;
+    var v = $("r-verdict");
+    v.textContent = out.verdict;
+    v.className = "verdict " + out.verdict;
+    $("r-rule").innerHTML = "Deciding rule: <code>" + out.rule + "</code>" +
+      (req.capUsd != null ? " · cap $" + req.capUsd : " · no cap set");
+    $("r-reason").textContent = out.reason;
+    $("r-receipt").textContent = JSON.stringify({
+      product: "KiteGuard check (same rules as extension; nothing signed)",
+      request: req, verdict: out.verdict, rule: out.rule,
+      checkedAt: new Date().toISOString()
+    }, null, 2);
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  $("btn-check").addEventListener("click", runCheck);
+
+  /* Read-only wallet connect: address + network only. */
+  var chains = { "0x1": "Ethereum", "0x2105": "Base", "0x38": "BNB Chain",
+                 "0x89": "Polygon", "0xa4b1": "Arbitrum" };
+  function provider() {
+    if (window.bitkeep && window.bitkeep.ethereum) return window.bitkeep.ethereum;
+    return window.ethereum || null;
+  }
+  $("btn-connect").addEventListener("click", function () {
+    var p = provider(), st = $("wallet-status");
+    if (!p) {
+      st.textContent = "No injected wallet found in this browser. Install MetaMask/Bitget, or use the checker without connecting.";
+      return;
+    }
+    st.textContent = "Waiting for wallet approval…";
+    p.request({ method: "eth_requestAccounts" }).then(function (accounts) {
+      return p.request({ method: "eth_chainId" }).then(function (chainId) {
+        var addr = accounts && accounts[0] ? accounts[0] : "(none)";
+        st.textContent = "Connected (read-only): " + addr + " · network " +
+          (chains[chainId] || chainId) + ". Nothing was signed.";
+      });
+    }).catch(function (e) {
+      st.textContent = "Connection not completed: " + (e && e.message ? e.message : e);
+    });
+  });
+
+  window.__kiteguardCheck = checkRequest; /* for automated verification */
+})();
 </script>
 </body>
 </html>
