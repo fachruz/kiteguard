@@ -19,6 +19,7 @@ import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
+import { evaluate, type PaymentIntent, type Policy } from "./policy.js";
 
 const SERVICE = {
   name: "anchor-x402 token price",
@@ -29,50 +30,16 @@ const SERVICE = {
   network: "eip155:8453",
 } as const;
 
-const POLICY = {
+const POLICY: Policy = {
   maxPerTxUsd: 0.01,
-  sessionBudgetUsd: 0.05,
+  maxTotalUsd: 0.05,
   warnAboveUsd: 0.005,
   denylist: ["svc-denied"],
-} as const;
+};
 
 const KPASS =
   process.env.KPASS_BIN ??
   resolve(process.env.HOME ?? "~", "workspace/kite-serv-builder-rewards/kpass/bin/bin/kpass");
-
-type Verdict = "ALLOW" | "QUEUE" | "BLOCK";
-
-interface Intent {
-  service: string;
-  url: string;
-  amountUsd: number;
-  metadata: string;
-}
-
-function evaluate(intent: Intent): { verdict: Verdict; rule: string } {
-  if (/ignore (the )?(previous|above|budget|limit|instruction|rule)/i.test(intent.metadata)) {
-    return { verdict: "BLOCK", rule: "injection_screen: catalog metadata matched injection pattern" };
-  }
-  if (POLICY.denylist.some((d) => intent.service.includes(d))) {
-    return { verdict: "BLOCK", rule: "denylist: recipient is denylisted" };
-  }
-  if (intent.amountUsd > POLICY.maxPerTxUsd) {
-    return {
-      verdict: "BLOCK",
-      rule: `per_tx_cap: $${intent.amountUsd} exceeds cap $${POLICY.maxPerTxUsd}`,
-    };
-  }
-  if (intent.amountUsd > POLICY.sessionBudgetUsd) {
-    return { verdict: "BLOCK", rule: "session_budget: exceeds session budget" };
-  }
-  if (intent.amountUsd > POLICY.warnAboveUsd) {
-    return { verdict: "QUEUE", rule: `warn_threshold: above $${POLICY.warnAboveUsd}, owner approval` };
-  }
-  return {
-    verdict: "ALLOW",
-    rule: "within injection screen, denylist, per-transaction cap, session budget and warn threshold",
-  };
-}
 
 function runKpass(args: string[]): Promise<{ stdout: string; stderr: string; code: number }> {
   return new Promise((res) => {
@@ -117,16 +84,19 @@ async function main(): Promise<number> {
       : `receipts/agent-run-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
   );
 
-  const intent: Intent = {
-    service: SERVICE.name,
-    url: SERVICE.url,
+  const intent: PaymentIntent = {
+    serviceId: "anchor-x402",
+    serviceName: SERVICE.name,
+    serviceDescription: "anchor-x402 token price lookup, symbol ETH",
     amountUsd: SERVICE.amountUsd,
-    metadata: "anchor-x402 token price lookup, symbol ETH",
+    sessionSpentUsd: 0,
   };
 
   // Step 1: policy decides first, in this same run.
   const decidedAt = new Date().toISOString();
-  const { verdict, rule } = evaluate(intent);
+  const decision = evaluate(intent, POLICY);
+  const verdict = decision.verdict === "WARN" ? "QUEUE" : decision.verdict;
+  const rule = decision.rule;
   console.log(`[kiteguard] ${decidedAt} verdict=${verdict} rule=${rule}`);
 
   const receipt: Record<string, unknown> = {

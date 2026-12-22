@@ -1,0 +1,21 @@
+{
+  "kind": "kiteguard.agent-receipt",
+  "version": 1,
+  "runId": "b752d93d-75db-42a2-ac64-38afeb3f64d7",
+  "mode": "dry-run",
+  "service": "anchor-x402 token price",
+  "url": "https://api.anchor-x402.com/v1/price/token",
+  "method": "POST",
+  "body": {
+    "symbol": "ETH"
+  },
+  "amountUsd": 0.001,
+  "network": "eip155:8453",
+  "verdict": "ALLOW",
+  "rule": "Within injection screen, denylist, per-transaction cap, session budget, session TTL and approval threshold.",
+  "decidedAt": "2026-12-22T11:40:51.140Z",
+  "payment": {
+    "executed": false,
+    "reason": "dry run, pass --live to pay"
+  }
+}

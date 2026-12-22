@@ -35,6 +35,12 @@ Tx hash, saved automatically from the kpass response:
 `0x269c9a2a884f0bf53134e95b74ec014eae7c34a25d41274423292f3e8bdf79f9`.
 Raw receipt, unedited: [`receipts/agent-live-approved-22dec2026.json`](receipts/agent-live-approved-22dec2026.json).
 
+Note: that live run on 22 Dec 2026 used the previous version of
+`src/agent-pipeline.ts`, which carried its own copy of the policy checks.
+The file has since been refactored to call `evaluate` from
+`src/policy.ts` (the shared policy engine); the refactor was verified by
+dry run only, with no repeat payment.
+
 Honest limits, stated plainly: **a malicious page can bypass this
 extension.** It is described as **warns on requests from cooperative
 sites**, not as protection against malicious ones. The wrapper runs in
