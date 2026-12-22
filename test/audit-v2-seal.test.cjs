@@ -108,7 +108,7 @@ test("unknown fields and wrapper/data conflicts are rejected (round 3)", () => {
       { encoding: "utf8" });
   } catch (e) { code = e.status; out = e.stdout || ""; }
   assert.strictEqual(code, 1);
-  assert.match(out, /head_hash_mismatch/);
+  assert.match(out, /unknown-package-field:expectedHead/);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -119,4 +119,37 @@ test("package order is canonicalized; timestamp edits break the seal", () => {
   const retimed = JSON.parse(JSON.stringify(RECEIPTS));
   retimed[0].ts = "2026-12-22T04:39:12.511Z";
   assert.notStrictEqual(sealReceipts(retimed).headHash, HEAD);
+});
+
+test("unknown top-level fields and duplicate JSON keys rejected (round 4)", () => {
+  const { verifyPackageText } = require("../graphs/audit-v2-seal.cjs");
+  const flat = RECEIPTS.map((r) => ({
+    verdict: r.data.verdict, action: r.data.action, override: r.data.override,
+    rule: r.rule, policyVersion: r.data.policyVersion, timestamp: r.ts,
+    origin: r.data.origin, spender: r.data.spender, method: r.data.method,
+  }));
+  const goodPkg = JSON.stringify(
+    { kind: "kiteguard.receipt-seal-package", version: 1, receipts: flat });
+  assert.strictEqual(verifyPackageText(goodPkg, HEAD).verdict, "INTACT");
+  for (const extra of [{ txHash: "0x" + "3".repeat(64) },
+                       { note2: "swap confirmed" },
+                       { expectedHead: HEAD }]) {
+    const pkg = JSON.stringify(Object.assign(
+      { kind: "kiteguard.receipt-seal-package", version: 1, receipts: flat },
+      extra));
+    const out = verifyPackageText(pkg, HEAD);
+    assert.strictEqual(out.verdict, "TAMPERED",
+      "top-level " + Object.keys(extra)[0] + " must be rejected");
+    assert.match(out.rule, /unknown-package-field/);
+  }
+  /* Duplicated verdict key: JSON.parse would keep the last one. */
+  const dup = goodPkg.replace('"verdict":"QUEUE"',
+    '"verdict":"BLOCK","verdict":"QUEUE"');
+  const dupOut = verifyPackageText(dup, HEAD);
+  assert.strictEqual(dupOut.verdict, "TAMPERED");
+  assert.match(dupOut.rule, /duplicate-json-key:verdict/);
+  const dupTop = '{"receipts":' + JSON.stringify(flat) +
+    ',"receipts":' + JSON.stringify(flat) + "}";
+  assert.match(verifyPackageText(dupTop, HEAD).rule,
+    /duplicate-json-key:receipts/);
 });

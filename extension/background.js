@@ -1,23 +1,38 @@
-/* KiteGuard background service worker v1.0.6.
+/* KiteGuard background service worker v1.0.7.
  * Jobs: (1) validate receipt messages from our content-script bridge
- * and append them to chrome.storage.local; (2) hold the per-frame
- * document_start secret and open the extension-owned confirmation
- * window (confirm.html) for QUEUE/BLOCK decisions, returning the
- * owner's answer with a proof = sha256(secret, id, proceed,
- * override) that page scripts cannot forge. It moves no funds,
- * holds no keys, sends nothing to any server. A page script can at
- * most forge a history entry for its OWN origin and request a
- * confirmation window; it cannot answer that window, forge another
- * site's origin, backdate a receipt, or trigger fund movement. */
+ * and append them to chrome.storage.local; (2) recompute the policy
+ * verdict ITSELF from the request snapshot (policy.js, loaded below)
+ * and open the extension-owned confirmation window (confirm.html)
+ * with text built here — page-supplied popup text, verdicts, and
+ * confirmation ids are never accepted (external review round 4:
+ * a page reused a request id to show benign "Connect site" text
+ * over an unlimited approval, and read the old MAIN-world proof
+ * secret by hooking String.prototype.charCodeAt). Confirmation
+ * ids are generated here; duplicate ids/nonces are rejected. The
+ * owner's answer returns via chrome.runtime to the isolated bridge
+ * and over the private document_start MessageChannel to the page
+ * wrapper. No secret lives in the page world. It moves no funds,
+ * holds no keys, sends nothing to any server. Honest limit:
+ * MAIN-world wrapping shares a realm with the page; KiteGuard
+ * warns on requests from cooperative sites until the hostile-page
+ * test passes in real Chrome with MetaMask. */
 "use strict";
+try {
+  if (typeof importScripts === "function" &&
+      !(typeof KiteGuardPolicy !== "undefined" && KiteGuardPolicy)) {
+    importScripts("policy.js");
+  }
+} catch (e) { /* policy unavailable: confirmations fail closed */ }
 var KEY = "kiteguard.receipts.v1";
 var MAX = 500;
-var VERDICTS = { BLOCK: 1, QUEUE: 1 };
-var ACTIONS = { blocked: 1, override: 1, continue: 1, reject: 1 };
+var hasOwn = Object.prototype.hasOwnProperty;
+function nullMap(obj) { var m = Object.create(null); Object.keys(obj).forEach(function (k) { m[k] = obj[k]; }); return m; }
+var VERDICTS = nullMap({ BLOCK: 1, QUEUE: 1 });
+var ACTIONS = nullMap({ blocked: 1, override: 1, continue: 1, reject: 1 });
 function str(v, max) { return typeof v === "string" && v.length <= max ? v : null; }
 function validateReceipt(r) {
   if (!r || typeof r !== "object" || Array.isArray(r)) return null;
-  if (!VERDICTS[r.verdict] || !ACTIONS[r.action]) return null;
+  if (!hasOwn.call(VERDICTS, r.verdict) || !hasOwn.call(ACTIONS, r.action)) return null;
   if (typeof r.override !== "boolean") return null;
   if (r.action === "override" && r.override !== true) return null;
   var out = {
@@ -63,46 +78,70 @@ function handleReceipt(msg, sender, storage, done) {
   return true;
 }
 
+
 /* --- confirmation window state --- */
-var secrets = {};  /* "tabId:frameId" -> secret hex */
-var pending = {};  /* id -> {tabId, frameId, origin, spender, decision, windowId} */
+var pending = Object.create(null); /* id -> entry */
+var pendingNonces = Object.create(null); /* tab:frame:nonce -> id */
 function frameKey(sender) {
   return (sender && sender.tab ? sender.tab.id : "?") + ":" +
     (sender && typeof sender.frameId === "number" ? sender.frameId : 0);
 }
-function sha256Hex(text) {
-  var data = new TextEncoder().encode(text);
-  return crypto.subtle.digest("SHA-256", data).then(function (buf) {
-    return Array.prototype.map.call(new Uint8Array(buf), function (b) {
-      return (b < 16 ? "0" : "") + b.toString(16);
-    }).join("");
-  });
+function randomHex(bytes) {
+  var buf = new Uint8Array(bytes);
+  crypto.getRandomValues(buf);
+  return Array.prototype.map.call(buf, function (b) {
+    return (b < 16 ? "0" : "") + b.toString(16);
+  }).join("");
 }
-function proofFor(secret, id, proceed, override) {
-  return sha256Hex(secret + "\n" + id + "\n" +
-    (proceed ? "1" : "0") + "\n" + (override ? "1" : "0"));
+function extractSpender(method, params) {
+  try {
+    var tx = (params && params[0]) || {};
+    if (method === "wallet_sendCalls") {
+      var calls = Array.isArray(tx.calls) ? tx.calls : [];
+      for (var i = 0; i < calls.length; i++) {
+        var sp = extractSpender("eth_sendTransaction", [calls[i]]);
+        if (sp) return sp;
+      }
+      return null;
+    }
+    var data = String(tx.data || tx.input || "");
+    var sel = data.slice(0, 10).toLowerCase();
+    var wordAddr = function (idx) {
+      var w = data.slice(10 + idx * 64, 10 + (idx + 1) * 64);
+      return w.length === 64 ? "0x" + w.slice(24) : null;
+    };
+    if (sel === "0x095ea7b3" || sel === "0x39509351" || sel === "0xa22cb465") return wordAddr(0);
+    if (sel === "0x87517c45" || sel === "0xd505accf") return wordAddr(1);
+    if (method === "eth_signTypedData_v4" || method === "eth_signTypedData") {
+      var td = typeof params[1] === "string" ? JSON.parse(params[1]) : params[1];
+      var m = td && td.message;
+      if (m) return m.spender || (m.details && m.details.spender) || null;
+    }
+    return typeof tx.to === "string" ? tx.to : null;
+  } catch (e) { return null; }
 }
 function isExtensionPage(sender) {
   return !!(sender && sender.id === chrome.runtime.id &&
     typeof sender.url === "string" &&
     sender.url.indexOf("chrome-extension://" + chrome.runtime.id + "/") === 0);
 }
-function sendResult(entry, id, proceed, override) {
-  var secret = secrets[entry.tabId + ":" + entry.frameId];
-  if (!secret) return Promise.resolve(false);
-  return proofFor(secret, id, proceed, override).then(function (proof) {
-    return new Promise(function (resolve) {
-      try {
-        chrome.tabs.sendMessage(entry.tabId, {
-          type: "kiteguard.confirm.result.v1", id: id,
-          proceed: proceed, override: override, proof: proof
-        }, { frameId: entry.frameId }, function () {
-          void chrome.runtime.lastError;
-          resolve(true);
-        });
-      } catch (e) { resolve(false); }
-    });
+function sendResult(entry, proceed, override) {
+  return new Promise(function (resolve) {
+    try {
+      chrome.tabs.sendMessage(entry.tabId, {
+        type: "kiteguard.confirm.result.v2", nonce: entry.nonce,
+        proceed: proceed, override: override,
+        decision: entry.decision, spender: entry.spender
+      }, { frameId: entry.frameId }, function () {
+        void chrome.runtime.lastError;
+        resolve(true);
+      });
+    } catch (e) { resolve(false); }
   });
+}
+function forget(entry, id) {
+  delete pending[id];
+  delete pendingNonces[entry.nonceKey];
 }
 function handleMessage(msg, sender, storage, done) {
   done = done || function () {};
@@ -115,7 +154,7 @@ function handleMessage(msg, sender, storage, done) {
     if (!isExtensionPage(sender)) {
       done({ ok: false, error: "bad-sender" }); return false;
     }
-    var entry = pending[msg.id];
+    var entry = hasOwn.call(pending, msg.id) ? pending[msg.id] : null;
     if (!entry) { done({ ok: false, error: "unknown-confirm" }); return false; }
     if (msg.type === "kiteguard.confirm.get") {
       done({ ok: true, origin: entry.origin, spender: entry.spender,
@@ -123,8 +162,8 @@ function handleMessage(msg, sender, storage, done) {
       return false;
     }
     var proceed = msg.proceed === true, override = msg.override === true;
-    delete pending[msg.id];
-    sendResult(entry, msg.id, proceed, override).then(function () {
+    forget(entry, msg.id);
+    sendResult(entry, proceed, override).then(function () {
       done({ ok: true });
     });
     return true; /* async response */
@@ -136,17 +175,19 @@ function handleMessage(msg, sender, storage, done) {
   if (msg.type === "kiteguard.receipt.v1") {
     return handleReceipt(msg, sender, storage, done);
   }
-  if (msg.type === "kiteguard.handshake.v1") {
-    if (typeof msg.secret !== "string" || !/^[0-9a-f]{64}$/.test(msg.secret)) {
-      done({ ok: false, error: "bad-secret" }); return false;
+  if (msg.type === "kiteguard.confirm.request.v2") {
+    /* Only the snapshot crosses. Any page-supplied decision/title/
+     * reason/id in the message is ignored or rejected outright. */
+    if (typeof msg.nonce !== "string" || !/^[0-9a-f]{32}$/.test(msg.nonce) ||
+        typeof msg.method !== "string" ||
+        !/^[A-Za-z0-9_.]{1,64}$/.test(msg.method) ||
+        (msg.params !== undefined && !Array.isArray(msg.params))) {
+      done({ ok: false, error: "bad-confirm" }); return false;
     }
-    secrets[frameKey(sender)] = msg.secret;
-    done({ ok: true });
-    return false;
-  }
-  if (msg.type === "kiteguard.confirm.request.v1") {
-    if (typeof msg.id !== "string" || !/^[0-9a-f]{32}$/.test(msg.id) ||
-        !msg.decision || typeof msg.decision !== "object") {
+    var paramsJson;
+    try { paramsJson = JSON.stringify(msg.params || []); }
+    catch (e) { done({ ok: false, error: "bad-confirm" }); return false; }
+    if (!paramsJson || paramsJson.length > 200000) {
       done({ ok: false, error: "bad-confirm" }); return false;
     }
     var senderOrigin = null;
@@ -154,43 +195,61 @@ function handleMessage(msg, sender, storage, done) {
     if (!senderOrigin || senderOrigin !== msg.origin) {
       done({ ok: false, error: "origin-mismatch" }); return false;
     }
-    if (!secrets[frameKey(sender)]) {
-      done({ ok: false, error: "no-handshake" }); return false;
+    var nonceKey = frameKey(sender) + ":" + msg.nonce;
+    if (hasOwn.call(pendingNonces, nonceKey)) {
+      done({ ok: false, error: "duplicate-nonce" }); return false;
     }
-    var d = msg.decision;
+    if (msg.id !== undefined && hasOwn.call(pending, msg.id)) {
+      done({ ok: false, error: "duplicate-id" }); return false;
+    }
+    var policy = (typeof KiteGuardPolicy !== "undefined") ? KiteGuardPolicy : null;
+    if (!policy || typeof policy.evaluate !== "function") {
+      done({ ok: false, error: "no-policy" }); return false;
+    }
+    /* The verdict and every word in the window are computed here,
+     * from the snapshot, with the same policy.js the page checker
+     * uses. Benign text supplied by a page cannot ride along. */
+    var decision = policy.evaluate(msg.method, msg.params || [], senderOrigin);
     var entry2 = {
       tabId: sender.tab.id,
       frameId: typeof sender.frameId === "number" ? sender.frameId : 0,
-      origin: msg.origin,
-      spender: typeof msg.spender === "string" ? msg.spender.slice(0, 64) : null,
+      nonce: msg.nonce, nonceKey: nonceKey,
+      origin: senderOrigin,
+      spender: extractSpender(msg.method, msg.params || []),
       decision: {
-        verdict: d.verdict === "block" ? "block" : "queue",
-        title: str(d.title, 120) || "KiteGuard",
-        reason: str(d.reason, 600) || "",
-        lines: Array.isArray(d.lines)
-          ? d.lines.slice(0, 12).map(function (l) { return String(l).slice(0, 300); })
-          : [],
-        rule: str(d.rule, 64) || "",
-        policyVersion: str(d.policyVersion, 16) || ""
+        verdict: decision.verdict === "block" ? "block" : "queue",
+        title: decision.title, reason: decision.reason,
+        lines: decision.lines, rule: decision.rule,
+        policyVersion: decision.policyVersion
       },
       windowId: null
     };
-    pending[msg.id] = entry2;
+    if (decision.verdict === "allow") {
+      sendResult(entry2, true, false).then(function () {
+        done({ ok: true, verdict: "allow" });
+      });
+      return true;
+    }
+    var id = randomHex(16);
+    while (hasOwn.call(pending, id)) id = randomHex(16);
+    entry2.id = id;
+    pending[id] = entry2;
+    pendingNonces[nonceKey] = id;
     try {
       chrome.windows.create({
-        url: chrome.runtime.getURL("confirm.html") + "?id=" + msg.id,
+        url: chrome.runtime.getURL("confirm.html") + "?id=" + id,
         type: "popup", width: 460, height: 640, focused: true
       }, function (win) {
         if (chrome.runtime.lastError || !win) {
-          delete pending[msg.id];
+          forget(entry2, id);
           done({ ok: false, error: "window-failed" });
           return;
         }
         entry2.windowId = win.id;
-        done({ ok: true });
+        done({ ok: true, verdict: entry2.decision.verdict });
       });
     } catch (e) {
-      delete pending[msg.id];
+      forget(entry2, id);
       done({ ok: false, error: "window-failed" });
       return false;
     }
@@ -208,17 +267,10 @@ if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage)
       Object.keys(pending).forEach(function (id) {
         if (pending[id].windowId === windowId) {
           var entry = pending[id];
-          delete pending[id];
+          forget(entry, id);
           /* Owner closed the window without answering: reject. */
-          sendResult(entry, id, false, false);
+          sendResult(entry, false, false);
         }
-      });
-    });
-  }
-  if (chrome.tabs && chrome.tabs.onRemoved) {
-    chrome.tabs.onRemoved.addListener(function (tabId) {
-      Object.keys(secrets).forEach(function (k) {
-        if (k.indexOf(tabId + ":") === 0) delete secrets[k];
       });
     });
   }
@@ -226,7 +278,7 @@ if (typeof chrome !== "undefined" && chrome.runtime && chrome.runtime.onMessage)
 if (typeof globalThis !== "undefined") {
   globalThis.__kiteguardBackground = {
     validateReceipt: validateReceipt, handleMessage: handleMessage,
-    KEY: KEY, MAX: MAX, _secrets: secrets, _pending: pending,
-    proofFor: proofFor
+    KEY: KEY, MAX: MAX, _pending: pending, _pendingNonces: pendingNonces,
+    extractSpender: extractSpender
   };
 }

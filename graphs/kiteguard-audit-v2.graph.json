@@ -7,7 +7,7 @@
     "reproduceTest": "node --test test/audit-v2-seal.test.cjs",
     "scriptInRepo": "graphs/audit-v2-seal.cjs",
     "acceptedInputs": "flat extension export receipts ({timestamp,method,rule,verdict,action,origin,override,policyVersion,spender}) or wrapped graph input ({ts,rule,data:{...}}); both normalize to the same entry and head",
-    "verification": "expectedHead must be supplied from OUTSIDE the package (published value); a head carried inside the package is never trusted. Missing/invalid expected head, empty/malformed receipts, unknown fields anywhere, wrapper/data verdict-rule-timestamp-step-explanation conflicts, or head mismatch => TAMPERED, never INTACT. Receipts are canonicalized into chronological order, so package order alone is not proof; editing a timestamp changes the head."
+    "verification": "expectedHead must be supplied from OUTSIDE the package (published value); a head carried inside the package is never trusted. Missing/invalid expected head, empty/malformed receipts, unknown fields anywhere (including top-level package fields), duplicate JSON keys anywhere in the package file, wrapper/data verdict-rule-timestamp-step-explanation conflicts, or head mismatch => TAMPERED, never INTACT. Receipts are canonicalized into chronological order, so package order alone is not proof; editing a timestamp changes the head."
   },
   "consoleUrl": "https://console.openserv.ai/graphs?graph=6b2a0a7464c5b21842a47b02",
   "created": "2026-12-22",

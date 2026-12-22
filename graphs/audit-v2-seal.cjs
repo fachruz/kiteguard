@@ -36,7 +36,10 @@
  * The expected head MUST come from outside the package (a published
  * value passed on the command line). A head carried inside the
  * package is never trusted: an edited package with its own
- * recomputed head must not verify. Unknown fields anywhere, and
+ * recomputed head must not verify. Unknown fields anywhere —
+ * including top-level package fields (a fake txHash or a "swap
+ * confirmed" note must not ride along, round 4) — duplicate JSON
+ * keys anywhere in the package file, and
  * conflicting verdict/rule/timestamp/step/explanation between the
  * wrapper and its data, are rejected as malformed. Receipts are
  * canonicalized into chronological order before sealing, so the
@@ -59,21 +62,27 @@ function canonicalJson(value) {
   return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalJson(value[k])).join(",") + "}";
 }
 
-const VERDICTS = { BLOCK: 1, QUEUE: 1, WARN: 1, ALLOW: 1 };
-const ACTIONS = { blocked: 1, override: 1, continue: 1, reject: 1, paid: 1 };
+function nullMap(obj) {
+  const m = Object.create(null);
+  Object.keys(obj).forEach((k) => { m[k] = obj[k]; });
+  return m;
+}
+const hasOwn = Object.prototype.hasOwnProperty;
+const VERDICTS = nullMap({ BLOCK: 1, QUEUE: 1, WARN: 1, ALLOW: 1 });
+const ACTIONS = nullMap({ blocked: 1, override: 1, continue: 1, reject: 1, paid: 1 });
 
 /* Normalize one receipt (flat export or wrapped graph input) to the
  * canonical entry, or return null if malformed. Strict: unknown
  * fields anywhere are rejected (an added txHash/value must not ride
  * along unhashed), and wrapper/data conflicts are rejected (a
  * top-level BLOCK over data.verdict QUEUE must not verify). */
-const FLAT_KEYS = { verdict: 1, action: 1, override: 1, rule: 1,
-  policyVersion: 1, timestamp: 1, origin: 1, spender: 1, method: 1 };
-const WRAPPED_KEYS = { ts: 1, step: 1, rule: 1, explanation: 1, data: 1 };
-const DATA_KEYS = { action: 1, method: 1, origin: 1, override: 1,
-  policyVersion: 1, spender: 1, verdict: 1, rule: 1, timestamp: 1 };
+const FLAT_KEYS = nullMap({ verdict: 1, action: 1, override: 1, rule: 1,
+  policyVersion: 1, timestamp: 1, origin: 1, spender: 1, method: 1 });
+const WRAPPED_KEYS = nullMap({ ts: 1, step: 1, rule: 1, explanation: 1, data: 1 });
+const DATA_KEYS = nullMap({ action: 1, method: 1, origin: 1, override: 1,
+  policyVersion: 1, spender: 1, verdict: 1, rule: 1, timestamp: 1 });
 function onlyKeys(obj, allowed) {
-  return Object.keys(obj).every((k) => allowed[k] === 1);
+  return Object.keys(obj).every((k) => hasOwn.call(allowed, k) && allowed[k] === 1);
 }
 function normalizeReceipt(r) {
   if (!r || typeof r !== "object" || Array.isArray(r)) return null;
@@ -102,7 +111,7 @@ function normalizeReceipt(r) {
   const verdict = d.verdict, action = d.action, method = d.method;
   if (typeof ts !== "string" || isNaN(Date.parse(ts))) return null;
   if (typeof rule !== "string" || !/^[A-Za-z0-9_]+$/.test(rule)) return null;
-  if (!VERDICTS[verdict] || !ACTIONS[action]) return null;
+  if (!hasOwn.call(VERDICTS, verdict) || !hasOwn.call(ACTIONS, action)) return null;
   if (typeof method !== "string" || !/^[A-Za-z0-9_.]+$/.test(method)) return null;
   if (typeof d.origin !== "string" || !/^https?:\/\/[^\s]+$/.test(d.origin)) return null;
   if (typeof d.override !== "boolean") return null;
@@ -176,16 +185,117 @@ function integrityVerdict(seal, receipts, expectedHead) {
   return verifyReceipts(receipts, expectedHead).verdict;
 }
 
+
+/* Strict package parsing (round 4): unknown top-level fields and
+ * duplicate JSON keys are rejected, not ignored. JSON.parse alone
+ * silently keeps the last duplicate key, so the file is parsed by
+ * this small strict parser that fails on any repeated key. */
+const PACKAGE_KEYS = nullMap({
+  kind: 1, version: 1, preparedAt: 1, delivery: 1, note: 1, receipts: 1,
+});
+function parseJsonStrict(text) {
+  let i = 0;
+  const fail = () => { throw new Error("invalid-json"); };
+  function ws() { while (i < text.length && " \t\n\r".includes(text[i])) i++; }
+  function parseString() {
+    if (text[i] !== '"') fail();
+    let j = i + 1;
+    while (j < text.length) {
+      if (text[j] === "\\") { j += 2; continue; }
+      if (text[j] === '"') break;
+      j++;
+    }
+    if (j >= text.length) fail();
+    const raw = text.slice(i, j + 1);
+    i = j + 1;
+    return JSON.parse(raw);
+  }
+  function parseValue() {
+    ws();
+    const c = text[i];
+    if (c === "{") {
+      i++;
+      const obj = {};
+      const seen = new Set();
+      ws();
+      if (text[i] === "}") { i++; return obj; }
+      for (;;) {
+        ws();
+        const key = parseString();
+        if (seen.has(key)) throw new Error("duplicate-json-key:" + key);
+        seen.add(key);
+        ws();
+        if (text[i] !== ":") fail();
+        i++;
+        obj[key] = parseValue();
+        ws();
+        if (text[i] === ",") { i++; continue; }
+        if (text[i] === "}") { i++; return obj; }
+        fail();
+      }
+    }
+    if (c === "[") {
+      i++;
+      const arr = [];
+      ws();
+      if (text[i] === "]") { i++; return arr; }
+      for (;;) {
+        arr.push(parseValue());
+        ws();
+        if (text[i] === ",") { i++; continue; }
+        if (text[i] === "]") { i++; return arr; }
+        fail();
+      }
+    }
+    if (c === '"') return parseString();
+    const rest = text.slice(i);
+    const m = rest.match(/^(true|false|null|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/);
+    if (!m) fail();
+    i += m[0].length;
+    return JSON.parse(m[0]);
+  }
+  const value = parseValue();
+  ws();
+  if (i !== text.length) fail();
+  return value;
+}
+/* Returns { receipts } or { error } for a parsed package value. */
+function packageReceipts(input) {
+  if (Array.isArray(input)) return { receipts: input };
+  if (!input || typeof input !== "object") return { error: "bad-package" };
+  const unknown = Object.keys(input).filter(
+    (k) => !hasOwn.call(PACKAGE_KEYS, k));
+  if (unknown.length) return { error: "unknown-package-field:" + unknown[0] };
+  if (!Array.isArray(input.receipts)) return { error: "bad-package" };
+  return { receipts: input.receipts };
+}
+function verifyPackageText(text, expectedHead) {
+  let input;
+  try { input = parseJsonStrict(text); }
+  catch (e) {
+    return { verdict: "TAMPERED", headHash: null, receiptCount: 0,
+             hashVerificationFailed: true, rule: String(e.message || "invalid-json") };
+  }
+  const pkg = packageReceipts(input);
+  if (pkg.error) {
+    return { verdict: "TAMPERED", headHash: null,
+             receiptCount: Array.isArray(input && input.receipts)
+               ? input.receipts.length : 0,
+             hashVerificationFailed: true, rule: pkg.error };
+  }
+  return verifyReceipts(pkg.receipts, expectedHead);
+}
+
 if (require.main === module) {
   const fs = require("node:fs");
-  const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
-  const receipts = Array.isArray(input) ? input : input.receipts;
   /* Expected head from OUTSIDE the package only (argv). A head
-   * inside the package is never a fallback. */
+   * inside the package is never a fallback, unknown top-level
+   * fields and duplicate JSON keys are rejected. */
   const expectedHead = process.argv[3];
-  const out = verifyReceipts(receipts, expectedHead);
+  const out = verifyPackageText(
+    fs.readFileSync(process.argv[2], "utf8"), expectedHead);
   console.log(JSON.stringify(out, null, 2));
   if (out.verdict !== "INTACT") process.exitCode = 1;
 }
 
-module.exports = { canonicalJson, normalizeReceipt, sealReceipts, verifyReceipts, integrityVerdict };
+module.exports = { canonicalJson, normalizeReceipt, sealReceipts, verifyReceipts, integrityVerdict, parseJsonStrict, packageReceipts, verifyPackageText };

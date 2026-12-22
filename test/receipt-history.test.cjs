@@ -74,24 +74,57 @@ let passed = 0; const ok = (n) => { passed++; console.log("ok - " + n); };
   ok("history capped at " + bg.MAX);
 }
 
-// 4. Bridge forwards only exact receipt type from own window.
+// 4. Bridge: first private channel only; window messages ignored.
 {
-  const sent = []; let listener = null;
+  const sent = []; let listener = null; let runtimeListener = null;
   const sandbox = { console, location: { origin: "https://pancakeswap.finance" },
-    chrome: { runtime: { lastError: null, sendMessage: (m, cb) => { sent.push(m); cb && cb(); } } } };
+    chrome: { runtime: { lastError: null,
+      sendMessage: (m, cb) => { sent.push(m); cb && cb({ ok: true }); },
+      onMessage: { addListener: (fn) => { runtimeListener = fn; } } } } };
   sandbox.window = sandbox;
   sandbox.addEventListener = (t, fn) => { if (t === "message") listener = fn; };
   load("extension/bridge.js", sandbox);
   vm.runInContext("globalThis.__win = window", sandbox);
   const win = sandbox.__win;
-  listener({ source: win, origin: "https://pancakeswap.finance", data: { type: "kiteguard.receipt.v1", receipt: good() } });
-  listener({ source: win, origin: "https://evil.example", data: { type: "kiteguard.receipt.v1", receipt: good() } });
-  listener({ source: win, data: { type: "kiteguard.command", receipt: good() } });
-  listener({ source: {}, data: { type: "kiteguard.receipt.v1", receipt: good() } });
-  listener({ source: win, data: null });
-  assert.strictEqual(sent.length, 1, "only the real receipt forwarded");
+  /* Forged window messages (the old receipt/result paths) do nothing. */
+  listener({ source: win, origin: "https://pancakeswap.finance",
+             data: { type: "kiteguard.receipt.v1", receipt: good() } });
+  listener({ source: win, origin: "https://pancakeswap.finance",
+             data: { type: "kiteguard.confirm.result.v2", nonce: "x",
+                     proceed: true, override: true } });
+  assert.strictEqual(sent.length, 0, "window.postMessage forgery ignored");
+  /* Document_start channel handover: first port wins. */
+  const portMsgs = [];
+  const fakePort = { onmessage: null, start() {},
+    postMessage(m) { portMsgs.push(m); } };
+  listener({ source: win, origin: "https://pancakeswap.finance",
+             data: { type: "kiteguard.channel.v2" }, ports: [fakePort] });
+  assert.strictEqual(portMsgs[0].type, "kiteguard.channel.ack.v2");
+  const evilPort = { onmessage: null, start() {}, postMessage() {} };
+  listener({ source: win, origin: "https://pancakeswap.finance",
+             data: { type: "kiteguard.channel.v2" }, ports: [evilPort] });
+  assert.strictEqual(evilPort.onmessage, null, "second channel rejected");
+  /* Receipts and confirm snapshots travel over the port only, and
+   * no page-supplied decision text is forwarded. */
+  fakePort.onmessage({ data: { type: "kiteguard.receipt.v2", receipt: good() } });
+  fakePort.onmessage({ data: { type: "kiteguard.confirm.request.v2",
+    nonce: "b".repeat(32), method: "eth_sendTransaction", params: [{}],
+    decision: { title: "Connect site" } } });
+  assert.strictEqual(sent.length, 2);
   assert.strictEqual(sent[0].type, "kiteguard.receipt.v1");
-  ok("bridge forwards only receipt messages");
+  assert.strictEqual(sent[1].type, "kiteguard.confirm.request.v2");
+  assert.strictEqual(sent[1].decision, undefined,
+    "page-supplied popup text never forwarded");
+  assert.strictEqual(sent[1].origin, "https://pancakeswap.finance");
+  /* Background result relays back over the port, not the window. */
+  runtimeListener({ type: "kiteguard.confirm.result.v2",
+    nonce: "b".repeat(32), proceed: false, override: false,
+    decision: { verdict: "block", rule: "R_UNLIMITED_APPROVAL" },
+    spender: null });
+  const relayed = portMsgs[portMsgs.length - 1];
+  assert.strictEqual(relayed.type, "kiteguard.confirm.result.v2");
+  assert.strictEqual(relayed.proceed, false);
+  ok("bridge: private channel only, forged window messages ignored");
 }
 
 // 5. History page logic: newest first, export JSON, entry text.
@@ -123,14 +156,14 @@ let passed = 0; const ok = (n) => { passed++; console.log("ok - " + n); };
 // 6. Manifest: only storage permission, v1.0.3, history wired.
 {
   const m = JSON.parse(fs.readFileSync(path.join(root, "extension/manifest.json"), "utf8"));
-  assert.strictEqual(m.version, "1.0.6");
+  assert.strictEqual(m.version, "1.0.7");
   assert.strictEqual(m.permissions.join(","), "storage");
   assert.strictEqual(m.background.service_worker, "background.js");
   assert.strictEqual(m.action.default_popup, "history.html");
   assert.strictEqual(m.options_ui.page, "history.html");
   assert(m.content_scripts.some((c) => c.world === "ISOLATED" && c.js.includes("bridge.js")));
   assert(m.content_scripts.some((c) => c.world === "MAIN" && c.js.includes("injected.js")));
-  ok("manifest v1.0.6, storage-only permission");
+  ok("manifest v1.0.7, storage-only permission");
 }
 
 console.log(passed + "/6 receipt history tests passed");

@@ -16,11 +16,13 @@
  *           policyVersion, forwarded }.
  * forwarded: "wallet" (ALLOW), "owner" (QUEUE: waits), "prevented" (BLOCK).
  *
+ * v1.0.4 (22 Dec 2026): READ_ONLY/GUARDED are null-prototype maps
+ * and lookups use a captured hasOwnProperty, so polluting
+ * Object.prototype (Object.prototype.eth_sendTransaction = 1) cannot
+ * make a guarded method count as read-only (external review round 4).
  * v1.0.3 (22 Dec 2026): the exported api, READ_ONLY and GUARDED are
- * frozen and the global binding is non-writable/non-configurable, so a
- * hostile page cannot add eth_sendTransaction to READ_ONLY or replace
- * evaluate after load (external review round 3). injected.js also
- * captures evaluate + a private read-only copy at load.
+ * frozen and the global binding is non-writable/non-configurable.
+ * injected.js also captures evaluate + a private read-only copy.
  * v1.0.2 (22 Dec 2026): read-only provider-state methods
  * (metamask_getProviderState, wallet_getCallsStatus) join the explicit
  * read-only allowlist instead of QUEUEing for owner review.
@@ -33,10 +35,16 @@
  */
 (function (global) {
   "use strict";
-  var POLICY_VERSION = "1.0.3";
+  var POLICY_VERSION = "1.0.4";
   var UNLIMITED = (1n << 200n);
   var UINT160_MAX = (1n << 160n) - 1n;
-  var READ_ONLY = {
+  var hasOwn = Object.prototype.hasOwnProperty;
+  function nullMap(obj) {
+    var m = Object.create(null);
+    Object.keys(obj).forEach(function (k) { m[k] = obj[k]; });
+    return m;
+  }
+  var READ_ONLY = nullMap({
     eth_accounts: 1, eth_blockNumber: 1, eth_call: 1, eth_chainId: 1,
     eth_coinbase: 1, eth_createAccessList: 1, eth_estimateGas: 1,
     eth_feeHistory: 1, eth_gasPrice: 1, eth_getBalance: 1,
@@ -56,15 +64,15 @@
     wallet_getCapabilities: 1, wallet_getPermissions: 1,
     wallet_getCallsStatus: 1, metamask_getProviderState: 1,
     web3_clientVersion: 1, web3_sha3: 1
-  };
-  var GUARDED = {
+  });
+  var GUARDED = nullMap({
     eth_sendTransaction: 1, eth_sign: 1, eth_signTransaction: 1,
     personal_sign: 1, eth_signTypedData: 1, eth_signTypedData_v3: 1,
     eth_signTypedData_v4: 1, wallet_sendCalls: 1,
     eth_requestAccounts: 1, wallet_requestPermissions: 1,
     wallet_switchEthereumChain: 1, wallet_addEthereumChain: 1,
     wallet_watchAsset: 1, wallet_sendTransaction: 1
-  };
+  });
 
   function shortAddr(a) {
     a = String(a || "");
@@ -118,7 +126,7 @@
     var lines = ["Site: " + (origin || ""), "Method: " + method];
     if (amt != null) lines.push("USD value (policy input): $" + amt + (cap != null ? " (cap $" + cap + ")" : ""));
 
-    if (READ_ONLY[method]) return out("allow", "R_READ_ONLY", "", lines);
+    if (hasOwn.call(READ_ONLY, method)) return out("allow", "R_READ_ONLY", "", lines);
 
     if (method === "eth_sign") {
       return out("block", "R_HASH_SIGN",

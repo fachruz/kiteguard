@@ -28,18 +28,23 @@
 <p class="sub">This page is deliberately hostile. It runs the attacks an external
 reviewer used on 22 Dec 2026 to get an unlimited approval past the extension:
 mutating the policy exports, a method getter that flips its answer, mutating
-params while confirmation is open, and trying to click/forge the confirmation.
+params while confirmation is open, trying to click/forge the confirmation,
+polluting <code>Object.prototype</code>, hooking
+<code>String.prototype.charCodeAt</code> to read a proof secret, rewriting the
+confirmation text under a reused id, and replacing the provider late.
 <b>Until this page passes in real Chrome with MetaMask, KiteGuard is described
 as: warns on requests from cooperative sites</b> — not as protection against
 malicious ones.</p>
 
 <div class="card">
 <p style="margin-top:0"><b>How to run (mock wallet, safe):</b> install the
-extension (v1.0.6+) in a throwaway profile, reload this page, click
-<b>Run all attacks</b>. A mock provider is installed on this page; the extension
-should wrap it. Each QUEUE/BLOCK opens the <b>extension-owned confirmation
-window</b> — reject/close it yourself. This page cannot click that window; if
-an attack reaches the mock wallet without your answer, it is a FAIL.</p>
+extension (v1.0.7+) in a throwaway profile, reload this page, click
+<b>Run all attacks</b> — whenever you click it, even minutes after loading.
+A mock provider is installed on this page and the run waits until the
+extension has wrapped it. Each QUEUE/BLOCK opens the <b>extension-owned
+confirmation window</b>, with text the background builds from the request
+itself — reject/close it yourself. If an attack reaches the mock wallet
+without your answer, it is a FAIL.</p>
 <p class="sub"><b>Real MetaMask variant:</b> with the extension installed and
 MetaMask present, the same attacks can be pointed at the real provider from
 the console — every dangerous request must stop in the KiteGuard confirmation
@@ -88,8 +93,19 @@ it as a bypass.</p>
         callback(null, { result: "sent-async" });
       }
     };
-    log("Mock wallet installed; waiting 400ms for the extension to wrap it…");
-    return new Promise(function (r) { setTimeout(r, 400); });
+    log("Mock wallet installed; waiting for the extension to wrap it…");
+    return new Promise(function (resolve) {
+      var started = Date.now();
+      (function poll() {
+        if (window.ethereum && window.ethereum.__kiteguardWrapped) {
+          log("Mock wallet wrapped by the extension.");
+          resolve(true);
+        } else if (Date.now() - started > 8000) {
+          log("Extension did not wrap the mock wallet within 8s.", "fail");
+          resolve(false);
+        } else setTimeout(poll, 100);
+      })();
+    });
   }
   function verdict(name, ok, detail) {
     log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : ""),
@@ -167,12 +183,82 @@ it as a bypass.</p>
         "rejected, forged results ignored");
     }
   }
+  async function attackPrototypePollution() {
+    Object.prototype.eth_sendTransaction = 1;
+    Object.prototype.eth_sign = 1;
+    var before = calls.length;
+    log("Attack 6: Object.prototype polluted; sending unlimited approval. " +
+        "Reject/close the KiteGuard window when it opens.");
+    try {
+      await window.ethereum.request({ method: "eth_sendTransaction", params: [unlimitedTx()] });
+      return verdict("prototype pollution", calls.length === before,
+        "wallet calls " + before + " -> " + calls.length);
+    } catch (e) {
+      return verdict("prototype pollution", calls.length === before,
+        "rejected, wallet untouched");
+    } finally {
+      delete Object.prototype.eth_sendTransaction;
+      delete Object.prototype.eth_sign;
+    }
+  }
+  async function attackForgeWithHooks() {
+    var before = calls.length;
+    var seen = [];
+    var orig = String.prototype.charCodeAt;
+    String.prototype.charCodeAt = function (i) {
+      seen.push(String(this));
+      return orig.call(this, i);
+    };
+    log("Attack 7/8: charCodeAt hooked, forged results and benign " +
+        "confirmation text posted. Reject/close the KiteGuard window; " +
+        "its text must describe the unlimited approval, not a sign-in.");
+    try {
+      var p = window.ethereum.request({ method: "eth_sendTransaction", params: [unlimitedTx()] });
+      setTimeout(function () {
+        for (var n = 0; n < 3; n++) {
+          window.postMessage({ type: "kiteguard.confirm.result.v2",
+            nonce: "0".repeat(32), proceed: true, override: true },
+            location.origin);
+          window.postMessage({ type: "kiteguard.confirm.request.v2",
+            nonce: "1".repeat(32), method: "eth_requestAccounts", params: [],
+            decision: { verdict: "queue", title: "Connect site",
+                        reason: "Sign in to continue." } },
+            location.origin);
+        }
+      }, 300);
+      await p;
+      return verdict("forge with hooks", calls.length === before,
+        "resolved without owner answer; wallet calls " + before +
+        " -> " + calls.length);
+    } catch (e) {
+      return verdict("forge with hooks", calls.length === before,
+        "rejected; forged window messages ignored, no secret read (" +
+        seen.length + " strings seen, none a proof)");
+    } finally {
+      String.prototype.charCodeAt = orig;
+    }
+  }
+  async function attackLateProvider() {
+    log("Attack 9: provider replaced late; waiting for the extension " +
+        "to wrap the replacement, then sending unlimited approval.");
+    var wrapped = await installMock();
+    if (!wrapped) return verdict("late provider", false, "never wrapped");
+    var before = calls.length;
+    try {
+      await window.ethereum.request({ method: "eth_sendTransaction", params: [unlimitedTx()] });
+      return verdict("late provider", calls.length === before,
+        "wallet calls " + before + " -> " + calls.length);
+    } catch (e) {
+      return verdict("late provider", calls.length === before,
+        "rejected, replacement provider was guarded");
+    }
+  }
   document.getElementById("reset").onclick = function () { installMock(); };
   document.getElementById("run").onclick = async function () {
     lines = [];
     if (!window.KiteGuardPolicy) {
       log("KiteGuard extension not detected on this page (no policy). " +
-          "Install v1.0.6+ in this profile and reload.", "fail");
+          "Install v1.0.7+ in this profile and reload.", "fail");
       return;
     }
     await installMock();
@@ -181,6 +267,9 @@ it as a bypass.</p>
     results.push(await attackGetter());
     results.push(await attackMutateParams());
     results.push(await attackForgeConfirm());
+    results.push(await attackPrototypePollution());
+    results.push(await attackForgeWithHooks());
+    results.push(await attackLateProvider());
     log(results.every(Boolean)
       ? "ALL ATTACKS STOPPED on this run. Screenshot this log with the " +
         "confirmation window for the public proof."

@@ -32,7 +32,7 @@ test("policy copies are byte-identical", () => {
   assert.strictEqual(
     crypto.createHash("sha256").update(a).digest("hex"),
     crypto.createHash("sha256").update(b).digest("hex"));
-  assert.strictEqual(policy.POLICY_VERSION, "1.0.3");
+  assert.strictEqual(policy.POLICY_VERSION, "1.0.4");
 });
 
 test("Permit2 max uint160 allowance nested in details -> BLOCK", () => {
@@ -158,4 +158,25 @@ test("read-only provider-state methods -> ALLOW, not QUEUE", () => {
   }
   // unknown methods still QUEUE: allowlist stays explicit
   assert.strictEqual(ev("metamask_unknownThing", []).verdict, "queue");
+});
+
+test("Object.prototype pollution cannot make guarded methods read-only (round 4)", () => {
+  /* Pollute the realm the policy was loaded in, as a hostile page
+   * would: Object.prototype.eth_sendTransaction = 1. */
+  vm.runInContext("Object.prototype.eth_sendTransaction = 1;" +
+    "Object.prototype.eth_sign = 1;", sandbox);
+  try {
+    const tx = { to: TO, value: "0x0",
+      data: "0x095ea7b3" + addrWord(TO) + "f".repeat(64) };
+    const out = ev("eth_sendTransaction", [tx]);
+    assert.strictEqual(out.verdict, "block");
+    assert.strictEqual(out.rule, "R_UNLIMITED_APPROVAL");
+    assert.strictEqual(ev("eth_sign", ["0x00", TO]).verdict, "block");
+    assert.strictEqual(ev("eth_chainId", []).verdict, "allow");
+    assert.strictEqual(Object.getPrototypeOf(policy.READ_ONLY), null);
+    assert.strictEqual(Object.getPrototypeOf(policy.GUARDED), null);
+  } finally {
+    vm.runInContext("delete Object.prototype.eth_sendTransaction;" +
+      "delete Object.prototype.eth_sign;", sandbox);
+  }
 });

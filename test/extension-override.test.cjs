@@ -1,7 +1,7 @@
 /* Override two-step test: BLOCK default never forwards; only the
  * extension-window two-step override ("I understand the risk" ->
  * second warning -> "Continue anyway", answered here through the
- * proof-carrying confirm channel) forwards the snapshotted request,
+ * private document_start channel) forwards the snapshotted request,
  * and logs a local receipt. No confirmation DOM exists in the page.
  * Run: node test/extension-override.test.cjs */
 "use strict";
@@ -95,8 +95,9 @@ const byText = (els, t) => els.find((e) => e.textContent === t);
     await tick();
     const req = lastConfirm(sandbox);
     assert(req && req.decision.verdict === "block");
-    assert.strictEqual(req.spender.toLowerCase(), SPENDER.toLowerCase(),
-      "extension window is told the spender for the second warning");
+    assert.strictEqual(req.spender, undefined,
+      "no page-supplied spender/text crosses; background derives it");
+    assert.strictEqual(req.decision.rule, "R_UNLIMITED_APPROVAL");
     answerConfirm(sandbox, true, true);
     assert.strictEqual(await p, "forwarded");
     assert.strictEqual(calls.length, 1);

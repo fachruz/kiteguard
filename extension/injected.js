@@ -1,35 +1,37 @@
-/* KiteGuard Chrome extension v1.0.6 (policy v1.0.3)
+/* KiteGuard Chrome extension v1.0.7 (policy v1.0.4)
  * Decisions come from policy.js (the exact same file as the public
  * try-it page, byte-identical). This file wraps every wallet-provider
  * entry point (request, legacy send, legacy sendAsync) in the page
- * MAIN world, including in iframes (manifest all_frames).
+ * MAIN world, including in iframes (manifest all_frames), and keeps
+ * scanning for providers that appear late.
  *
- * Hostile-page hardening (external review round 3, 22 Dec 2026):
- *  - evaluate + a private copy of the read-only list are captured at
- *    load; policy.js also freezes its exports, so a page cannot add
- *    eth_sendTransaction to READ_ONLY or swap evaluate afterwards.
+ * Hostile-page hardening (external review rounds 3-4, 22 Dec 2026):
+ *  - evaluate + a private null-prototype read-only copy are captured
+ *    at load; policy.js freezes its exports and its lookups ignore
+ *    Object.prototype pollution.
  *  - Every request is snapshotted exactly once (each property read a
- *    single time, deep-copied). The snapshot is what gets evaluated,
- *    shown, receipted, and forwarded — a method getter that changes
- *    its answer, or params mutated while confirmation is open,
- *    cannot change what reaches the wallet.
- *  - Confirmation happens in an extension-owned window
- *    (confirm.html, opened by the background worker), not in page
- *    DOM, so the page cannot click "I understand the risk" /
- *    "Continue anyway" itself. The result must carry a proof:
- *    sha256(secret + id + proceed + override), where the secret is
- *    generated here at document_start and handed to the isolated
- *    bridge/background before page scripts run. A forged
- *    window.postMessage result without the proof is ignored.
- *    Honest limit: if a page somehow observes the document_start
- *    handshake (it should not — content scripts run first), it
- *    could forge proofs; and a page can still forge a receipt for
- *    its own origin. Until the public hostile-page test
- *    (docs/hostile-test.html) passes in real Chrome with MetaMask,
- *    describe this as: warns on requests from cooperative sites.
- *  - Fail closed: if the extension confirmation window cannot be
- *    opened/acknowledged, the request is rejected, never forwarded
- *    on an in-page click.
+ *    single time, deep-copied into null-prototype objects). The
+ *    snapshot is evaluated, shown, receipted, and forwarded.
+ *  - No secret lives in the page MAIN world (round 4: a page hooking
+ *    String.prototype.charCodeAt read the old proof secret while it
+ *    was hashed). Instead, at document_start — before page scripts
+ *    run — this script opens a private MessageChannel to the
+ *    isolated-world bridge and hands over the other port exactly
+ *    once. Confirmation requests, results, and receipts travel only
+ *    over that port; window.postMessage results are ignored, so a
+ *    page cannot forge an answer it cannot address. The background
+ *    worker recomputes the verdict itself from the request snapshot
+ *    and builds the confirmation text; page-supplied popup text is
+ *    never accepted, and duplicate confirmation ids are rejected.
+ *  - Honest MAIN-world limit: this script shares a realm with the
+ *    page. A page that runs before it, replaces the provider with
+ *    its own object, or hooks builtins before document_start is
+ *    outside what any MAIN-world wrapper can prove. Until the
+ *    public hostile-page test (docs/hostile-test.html) passes in
+ *    real Chrome with MetaMask, describe this as: warns on requests
+ *    from cooperative sites.
+ *  - Fail closed: if the private channel / confirmation window is
+ *    unavailable, guarded requests are rejected, never forwarded.
  * BLOCK is the default: forwarding a blocked request needs the
  * deliberate two-step override in the extension window. Every
  * BLOCK, override, and QUEUE decision is recorded as a receipt in
@@ -48,14 +50,67 @@
   /* Capture at load: later page mutation of KiteGuardPolicy (even if
    * the freeze were bypassed) cannot reach these private copies. */
   var evaluateFn = policy.evaluate;
-  var READ_ONLY = {};
-  Object.keys(policy.READ_ONLY || {}).forEach(function (k) { READ_ONLY[k] = 1; });
+  var hasOwn = Object.prototype.hasOwnProperty;
+  var objectKeys = Object.keys;
+  var READ_ONLY = Object.create(null);
+  objectKeys(policy.READ_ONLY || {}).forEach(function (k) { READ_ONLY[k] = 1; });
   Object.freeze(READ_ONLY);
+  function isReadOnly(method) { return hasOwn.call(READ_ONLY, method); }
   function evaluate(method, params, origin) {
     return evaluateFn(method, params, origin);
   }
 
-  /* --- secret handshake with the isolated bridge (document_start) --- */
+  /* --- private channel to the isolated bridge (document_start) ---
+   * Established before page scripts run; the port is handed over
+   * exactly once and never re-sent, so a page that loads later has
+   * no address to forge confirmation answers to. No secret is kept
+   * or hashed in this world. */
+  var port = null;
+  var channelReady = false;
+  var readyWaiters = [];
+  var pending = Object.create(null); /* nonce -> {resolve, acked, timer} */
+  function onChannelMessage(ev) {
+    var d = ev && ev.data;
+    if (!d || typeof d.type !== "string") return;
+    if (d.type === "kiteguard.channel.ack.v2") {
+      channelReady = true;
+      readyWaiters.splice(0).forEach(function (fn) { fn(true); });
+      return;
+    }
+    if (d.type === "kiteguard.confirm.ack.v2" && pending[d.nonce]) {
+      pending[d.nonce].acked = true;
+      if (pending[d.nonce].timer) clearTimeout(pending[d.nonce].timer);
+      return;
+    }
+    if (d.type === "kiteguard.confirm.result.v2" && pending[d.nonce]) {
+      var entry = pending[d.nonce];
+      delete pending[d.nonce];
+      if (entry.timer) clearTimeout(entry.timer);
+      entry.resolve({
+        proceed: d.proceed === true, override: d.override === true,
+        decision: d.decision || null, spender: d.spender || null
+      });
+    }
+  }
+  try {
+    var MessageChannelCtor = window.MessageChannel;
+    var channel = new MessageChannelCtor();
+    port = channel.port1;
+    port.onmessage = onChannelMessage;
+    if (port.start) port.start();
+    window.postMessage({ type: "kiteguard.channel.v2" },
+      location.origin, [channel.port2]);
+  } catch (e) { port = null; }
+  function whenChannelReady(timeoutMs) {
+    if (channelReady) return Promise.resolve(true);
+    if (!port) return Promise.resolve(false);
+    return new Promise(function (resolve) {
+      var done = false;
+      readyWaiters.push(function (ok) { if (!done) { done = true; resolve(ok); } });
+      setTimeout(function () { if (!done) { done = true; resolve(channelReady); } },
+        timeoutMs);
+    });
+  }
   function randomHex(bytes) {
     var buf = new Uint8Array(bytes);
     if (window.crypto && window.crypto.getRandomValues) {
@@ -66,76 +121,6 @@
     var out = "";
     buf.forEach(function (b) { out += (b < 16 ? "0" : "") + b.toString(16); });
     return out;
-  }
-  var SECRET = randomHex(32);
-  var handshakeDone = false;
-  function sendHandshake() {
-    if (handshakeDone) return;
-    try {
-      window.postMessage({ type: "kiteguard.handshake.v1", secret: SECRET },
-        location.origin);
-    } catch (e) {}
-  }
-  sendHandshake();
-  var handshakeTimer = setInterval(function () {
-    if (handshakeDone) { clearInterval(handshakeTimer); return; }
-    sendHandshake();
-  }, 50);
-  setTimeout(function () { clearInterval(handshakeTimer); }, 10000);
-
-  /* Compact SHA-256 (public-domain style implementation by
-   * geraintluff); ASCII input only, which is all the proof uses. */
-  function sha256Hex(ascii) {
-    function rr(v, a) { return (v >>> a) | (v << (32 - a)); }
-    var maxWord = Math.pow(2, 32), result = "", words = [],
-      asciiBitLength = ascii.length * 8,
-      hash = sha256Hex.h = sha256Hex.h || [],
-      k = sha256Hex.k = sha256Hex.k || [],
-      primeCounter = k.length, isComposite = {};
-    for (var candidate = 2; primeCounter < 64; candidate++) {
-      if (!isComposite[candidate]) {
-        for (var i = 0; i < 313; i += candidate) isComposite[i] = candidate;
-        hash[primeCounter] = (Math.pow(candidate, .5) * maxWord) | 0;
-        k[primeCounter++] = (Math.pow(candidate, 1 / 3) * maxWord) | 0;
-      }
-    }
-    ascii += "\x80";
-    while (ascii.length % 64 - 56) ascii += "\x00";
-    for (i = 0; i < ascii.length; i++) {
-      var j = ascii.charCodeAt(i);
-      if (j >> 8) return null;
-      words[i >> 2] |= j << ((3 - i) % 4) * 8;
-    }
-    words[words.length] = (asciiBitLength / maxWord) | 0;
-    words[words.length] = asciiBitLength;
-    for (j = 0; j < words.length;) {
-      var w = words.slice(j, j += 16), oldHash = hash;
-      hash = hash.slice(0, 8);
-      for (i = 0; i < 64; i++) {
-        var w15 = w[i - 15], w2 = w[i - 2], a = hash[0], e = hash[4],
-          temp1 = hash[7] + (rr(e, 6) ^ rr(e, 11) ^ rr(e, 25)) +
-            ((e & hash[5]) ^ ((~e) & hash[6])) + k[i] +
-            (w[i] = (i < 16) ? w[i] : (w[i - 16] +
-              (rr(w15, 7) ^ rr(w15, 18) ^ (w15 >>> 3)) + w[i - 7] +
-              (rr(w2, 17) ^ rr(w2, 19) ^ (w2 >>> 10))) | 0),
-          temp2 = (rr(a, 2) ^ rr(a, 13) ^ rr(a, 22)) +
-            ((a & hash[1]) ^ (a & hash[2]) ^ (hash[1] & hash[2]));
-        hash = [(temp1 + temp2) | 0].concat(hash);
-        hash[4] = (hash[4] + temp1) | 0;
-      }
-      for (i = 0; i < 8; i++) hash[i] = (hash[i] + oldHash[i]) | 0;
-    }
-    for (i = 0; i < 8; i++) {
-      for (j = 3; j + 1; j--) {
-        var b = (hash[i] >> (j * 8)) & 255;
-        result += ((b < 16) ? 0 : "") + b.toString(16);
-      }
-    }
-    return result;
-  }
-  function proofFor(id, proceed, override) {
-    return sha256Hex(SECRET + "\n" + id + "\n" +
-      (proceed ? "1" : "0") + "\n" + (override ? "1" : "0"));
   }
 
   /* --- snapshot: read every property exactly once, deep copy --- */
@@ -155,9 +140,9 @@
       for (var i = 0; i < len; i++) arr.push(snapshot(value[i], seen));
       return arr;
     }
-    var out = {};
+    var out = Object.create(null);
     seen.set(value, out);
-    Object.keys(value).forEach(function (key) {
+    objectKeys(value).forEach(function (key) {
       var v = value[key]; /* the single read: getters fire once */
       var copied = snapshot(v, seen);
       if (copied !== undefined) out[key] = copied;
@@ -176,8 +161,7 @@
   function logReceipt(r) {
     receipts.push(r);
     try {
-      window.postMessage({ type: "kiteguard.receipt.v1", receipt: r },
-        location.origin);
+      if (port) port.postMessage({ type: "kiteguard.receipt.v2", receipt: r });
     } catch (e) {}
   }
   function extractSpender(method, params) {
@@ -208,64 +192,38 @@
     } catch (e) { return null; }
   }
 
-  /* --- confirmation in the extension-owned window --- */
-  var pending = {}; /* id -> {resolve, acked, timer} */
-  window.addEventListener("message", function (ev) {
-    if (ev.source !== window || ev.origin !== location.origin) return;
-    var d = ev.data;
-    if (!d || typeof d.type !== "string") return;
-    if (d.type === "kiteguard.handshake.ack.v1") {
-      handshakeDone = true;
-      clearInterval(handshakeTimer);
-      return;
-    }
-    if (d.type === "kiteguard.confirm.ack.v1" && pending[d.id]) {
-      pending[d.id].acked = true;
-      if (pending[d.id].timer) clearTimeout(pending[d.id].timer);
-      return;
-    }
-    if (d.type === "kiteguard.confirm.result.v1" && pending[d.id]) {
-      var entry = pending[d.id];
-      var proceed = d.proceed === true, override = d.override === true;
-      /* The page can postMessage anything; only a result carrying
-       * the proof computed from our document_start secret counts. */
-      if (d.proof !== proofFor(d.id, proceed, override)) return;
-      delete pending[d.id];
-      if (entry.timer) clearTimeout(entry.timer);
-      entry.resolve({ proceed: proceed, override: override });
-    }
-  });
-
-  function askUser(decision, spender) {
-    return new Promise(function (resolve) {
-      var id = randomHex(16);
-      var entry = { resolve: resolve, acked: false, timer: null };
-      pending[id] = entry;
-      /* Fail closed: no acknowledgement from the extension within
-       * 4s (bridge/background/window unavailable) means reject. */
-      entry.timer = setTimeout(function () {
-        if (pending[id] && !pending[id].acked) {
-          delete pending[id];
+  /* --- confirmation via private channel -> bridge -> background ---
+   * Only the request snapshot crosses; the background recomputes
+   * the verdict and builds the window text itself. */
+  function askUser(req) {
+    return whenChannelReady(4000).then(function (ready) {
+      if (!ready || !port) {
+        return { proceed: false, override: false, unavailable: true };
+      }
+      return new Promise(function (resolve) {
+        var nonce = randomHex(16);
+        var entry = { resolve: resolve, acked: false, timer: null };
+        pending[nonce] = entry;
+        entry.timer = setTimeout(function () {
+          if (pending[nonce] && !pending[nonce].acked) {
+            delete pending[nonce];
+            resolve({ proceed: false, override: false, unavailable: true });
+          }
+        }, 4000);
+        try {
+          port.postMessage({
+            type: "kiteguard.confirm.request.v2",
+            nonce: nonce,
+            origin: location.origin,
+            method: req.method,
+            params: req.params
+          });
+        } catch (e) {
+          delete pending[nonce];
+          clearTimeout(entry.timer);
           resolve({ proceed: false, override: false, unavailable: true });
         }
-      }, 4000);
-      try {
-        window.postMessage({
-          type: "kiteguard.confirm.request.v1",
-          id: id,
-          origin: location.origin,
-          spender: spender,
-          decision: {
-            verdict: decision.verdict, title: decision.title,
-            reason: decision.reason, lines: decision.lines,
-            rule: decision.rule, policyVersion: decision.policyVersion
-          }
-        }, location.origin);
-      } catch (e) {
-        delete pending[id];
-        clearTimeout(entry.timer);
-        resolve({ proceed: false, override: false, unavailable: true });
-      }
+      });
     });
   }
 
@@ -280,11 +238,21 @@
       bad.code = 4001;
       return Promise.reject(bad);
     }
-    if (READ_ONLY[method]) return Promise.resolve();
+    if (isReadOnly(method)) return Promise.resolve();
     var decision = evaluate(method, req.params, location.origin);
     if (decision.verdict === "allow") return Promise.resolve();
     var spender = extractSpender(method, req.params);
-    return askUser(decision, spender).then(function (answer) {
+    return askUser(req).then(function (answer) {
+      /* Background verdict is authoritative when present. */
+      if (answer && answer.decision && answer.decision.rule) {
+        decision = {
+          verdict: answer.decision.verdict === "block" ? "block" : "queue",
+          rule: answer.decision.rule,
+          reason: answer.decision.reason || decision.reason,
+          policyVersion: answer.decision.policyVersion || decision.policyVersion
+        };
+        if (answer.spender) spender = answer.spender;
+      }
       var isBlock = decision.verdict === "block";
       logReceipt({
         verdict: isBlock ? "BLOCK" : "QUEUE",
@@ -327,6 +295,10 @@
         typeof provider.send !== "function" &&
         typeof provider.sendAsync !== "function") return;
     wrapped.add(provider);
+    try {
+      Object.defineProperty(provider, "__kiteguardWrapped",
+        { value: true, writable: false, configurable: false, enumerable: false });
+    } catch (e) {}
     if (typeof provider.request === "function") {
       var original = provider.request.bind(provider);
       define(provider, "request", function (args) {
@@ -353,7 +325,7 @@
             err0.code = 4001;
             return Promise.reject(err0);
           }
-          if (READ_ONLY[method]) return originalSend(method, paramsSnap);
+          if (isReadOnly(method)) return originalSend(method, paramsSnap);
           return guard({ method: method, params: paramsSnap })
             .then(function () { return originalSend(method, paramsSnap); });
         }
@@ -366,7 +338,7 @@
           return Promise.reject(err);
         }
         var requests = Array.isArray(snap) ? snap : [snap];
-        if (requests.every(function (r) { return r && READ_ONLY[r.method]; })) {
+        if (requests.every(function (r) { return r && isReadOnly(r.method); })) {
           return originalSend(snap, callback);
         }
         var guarded = guardAll(requests).then(function () {
@@ -391,7 +363,7 @@
           return undefined;
         }
         var requests = Array.isArray(snap) ? snap : [snap];
-        if (requests.every(function (r) { return r && READ_ONLY[r.method]; })) {
+        if (requests.every(function (r) { return r && isReadOnly(r.method); })) {
           return originalSendAsync(snap, callback);
         }
         guardAll(requests).then(function () {
@@ -418,9 +390,12 @@
     if (ev.detail && ev.detail.provider) wrapProvider(ev.detail.provider);
   });
   scan();
-  var tries = 0;
-  var timer = setInterval(function () {
-    scan();
-    if (++tries > 100) clearInterval(timer);
-  }, 100);
+  /* Providers can appear or be replaced at any time (round 4: a
+   * provider swapped in after a 10s scan was unguarded), so keep
+   * scanning for the life of the page. WeakSet makes rescans cheap
+   * and already-wrapped providers are skipped. */
+  setInterval(scan, 500);
+  if (document.addEventListener) {
+    document.addEventListener("DOMContentLoaded", scan);
+  }
 })();

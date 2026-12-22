@@ -1,9 +1,10 @@
-/* KiteGuard confirmation window (extension page) v1.0.6.
- * The owner answers QUEUE/BLOCK here, in a window the website
- * cannot see or click. BLOCK override stays two-step: "I understand
- * the risk" -> second warning naming the spender -> "Continue
- * anyway". The answer goes to the background worker, which returns
- * it to the page with a secret proof. */
+/* KiteGuard confirmation window (extension page) v1.0.7.
+ * The owner answers QUEUE/BLOCK here. The text shown was built by
+ * the background worker from the request snapshot itself, never
+ * supplied by the page. BLOCK override stays two-step: "I
+ * understand the risk" -> second warning naming the spender ->
+ * "Continue anyway". The answer goes to the background worker,
+ * which relays it over the private document_start channel. */
 "use strict";
 (function () {
   var id = new URLSearchParams(location.search).get("id");

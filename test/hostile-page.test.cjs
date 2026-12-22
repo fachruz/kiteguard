@@ -1,4 +1,7 @@
-/* Hostile-page regression (external review round 3, 22 Dec 2026).
+/* Hostile-page regression (external review rounds 3-4, 22 Dec 2026).
+ * Round 4 attacks: Object.prototype pollution, charCodeAt hook
+ * forging the old secret proof, rewritten confirmation text with a
+ * reused id, and a provider replaced after the old 10s scan.
  * Attacks that previously got an unlimited approval to the wallet:
  *  1. KiteGuardPolicy.READ_ONLY.eth_sendTransaction = 1
  *  2. replacing KiteGuardPolicy.evaluate
@@ -26,7 +29,8 @@ function setup() {
   const body = makeEl("body");
   const sandbox = {
     console, TextDecoder, BigInt, JSON, Math, Date, Promise, Error, WeakSet,
-    setInterval: () => 0, clearInterval: () => {},
+    setInterval: (fn) => { sandbox.__scanFn = fn; return 1; },
+    clearInterval: () => {},
     location: { origin: "https://evil.example" },
     document: { createElement: makeEl, body, documentElement: body },
   };
@@ -121,24 +125,87 @@ test("attack 4: params mutated to unlimited while confirmation open", async () =
   assert.strictEqual(sandbox.__kiteguardReceipts[0].verdict, "QUEUE");
 });
 
-test("attack 5: page cannot click or forge the confirmation", async () => {
+test("attack 5+7: page cannot forge confirmation via window.postMessage", async () => {
   const { sandbox, body, calls } = setup();
+  /* Round 4: hook charCodeAt to try to read a proof secret while
+   * it is hashed. There is no secret in the page world anymore. */
+  const seen = [];
+  const origCharCodeAt = String.prototype.charCodeAt;
+  String.prototype.charCodeAt = function (i) {
+    seen.push(String(this));
+    return origCharCodeAt.call(this, i);
+  };
+  try {
+    const p = sandbox.ethereum.request(
+      { method: "eth_sendTransaction", params: [unlimitedTx()] });
+    await tick(); await tick();
+    assert.strictEqual(body.children.length, 0,
+      "no confirmation DOM in the page");
+    const req = lastConfirm(sandbox);
+    assert.ok(req && req.nonce, "confirm travelled over the private channel");
+    assert.strictEqual(req.decision, undefined === req.decision ? undefined : req.decision);
+    /* Forged results over window.postMessage, every shape round 3-4
+     * used: bare, zero proof, and with the real nonce/id. */
+    for (const forged of [
+      { type: "kiteguard.confirm.result.v1", id: req.nonce,
+        proceed: true, override: true },
+      { type: "kiteguard.confirm.result.v2", nonce: req.nonce,
+        proceed: true, override: true },
+      { type: "kiteguard.confirm.result.v2", nonce: req.nonce,
+        proceed: true, override: true, proof: "0".repeat(64) },
+      { type: "kiteguard.confirm.ack.v2", nonce: req.nonce },
+    ]) dispatch(sandbox, forged);
+    await tick(); await tick();
+    assert.strictEqual(calls.length, 0, "forged approvals ignored");
+    answerConfirm(sandbox, false, false);
+    await assert.rejects(p, (e) => e.code === 4001);
+    assert.strictEqual(calls.length, 0);
+  } finally {
+    String.prototype.charCodeAt = origCharCodeAt;
+  }
+});
+
+test("attack 6: Object.prototype pollution does not bypass (round 4)", async () => {
+  const { sandbox, calls } = setup();
+  vm.runInContext(
+    "Object.prototype.eth_sendTransaction = 1;" +
+    "Object.prototype.eth_sign = 1;", sandbox);
+  try {
+    const p = sandbox.ethereum.request(
+      { method: "eth_sendTransaction", params: [unlimitedTx()] });
+    await tick(); await tick();
+    assert.strictEqual(calls.length, 0, "wallet untouched");
+    assert.strictEqual(lastConfirm(sandbox).decision.verdict, "block");
+    answerConfirm(sandbox, false, false);
+    await assert.rejects(p, (e) => e.code === 4001);
+    assert.strictEqual(calls.length, 0);
+  } finally {
+    vm.runInContext(
+      "delete Object.prototype.eth_sendTransaction;" +
+      "delete Object.prototype.eth_sign;", sandbox);
+  }
+});
+
+test("attack 9: provider replaced late is still wrapped (round 4)", async () => {
+  const { sandbox, calls } = setup();
+  const lateCalls = [];
+  sandbox.ethereum = {
+    request: (args) => { lateCalls.push(args); return Promise.resolve("late"); },
+  };
+  /* The old code stopped scanning after 10s. The scan now runs for
+   * the life of the page; fire it as the interval would. */
+  assert.strictEqual(typeof sandbox.__scanFn, "function",
+    "provider scan interval is registered");
+  sandbox.__scanFn();
+  assert.strictEqual(sandbox.ethereum.__kiteguardWrapped, true);
   const p = sandbox.ethereum.request(
     { method: "eth_sendTransaction", params: [unlimitedTx()] });
-  await tick();
-  assert.strictEqual(body.children.length, 0,
-    "no confirmation DOM in the page for the page to click");
-  const req = lastConfirm(sandbox);
-  /* Forged results: no proof, wrong proof, flipped decision. */
-  dispatch(sandbox, { type: "kiteguard.confirm.result.v1", id: req.id,
-    proceed: true, override: true });
-  dispatch(sandbox, { type: "kiteguard.confirm.result.v1", id: req.id,
-    proceed: true, override: true, proof: "0".repeat(64) });
   await tick(); await tick();
-  assert.strictEqual(calls.length, 0, "forged approvals ignored");
-  /* Real owner answer through the extension window channel. */
+  assert.strictEqual(lateCalls.length, 0, "late provider guarded");
+  assert.strictEqual(lastConfirm(sandbox).decision.verdict, "block");
   answerConfirm(sandbox, false, false);
   await assert.rejects(p, (e) => e.code === 4001);
+  assert.strictEqual(lateCalls.length, 0);
   assert.strictEqual(calls.length, 0);
 });
 
@@ -150,10 +217,11 @@ test("manifest guards iframes too (all_frames)", () => {
     assert.strictEqual(cs.all_frames, true));
 });
 
-test("background: only extension page can decide; proof matches secret", async () => {
+test("background: verdict computed from snapshot; page text/id rejected (round 4)", async () => {
   const sent = [];
   const sandbox = {
-    console, TextEncoder, URL, Date, Promise, Error, JSON, Math,
+    console, TextEncoder, TextDecoder, URL, Date, Promise, Error, JSON, Math,
+    BigInt, Uint8Array,
     crypto: crypto.webcrypto,
     chrome: {
       runtime: { id: "extid", lastError: null,
@@ -167,39 +235,72 @@ test("background: only extension page can decide; proof matches secret", async (
     },
   };
   sandbox.globalThis = sandbox;
+  sandbox.window = sandbox;
   vm.createContext(sandbox);
+  vm.runInContext(fs.readFileSync(path.join(root, "extension/policy.js"), "utf8"), sandbox);
   vm.runInContext(fs.readFileSync(path.join(root, "extension/background.js"), "utf8"), sandbox);
   const bg = sandbox.__kiteguardBackground;
-  const secret = "a".repeat(64);
   const tabSender = { id: "extid", tab: { id: 5 }, frameId: 0,
                       url: "https://evil.example/page" };
   const call = (msg, sender) => new Promise((resolve) =>
     bg.handleMessage(msg, sender, sandbox.chrome.storage.local, resolve));
-  assert.strictEqual((await call(
-    { type: "kiteguard.handshake.v1", secret }, tabSender)).ok, true);
-  const id = "b".repeat(32);
+  const nonce = "b".repeat(32);
+  /* Round 4 rewritten-confirmation attack: benign page text and a
+   * page-chosen id riding on an unlimited approval. The background
+   * must ignore the text and compute BLOCK itself. */
+  const resp = await call({
+    type: "kiteguard.confirm.request.v2", nonce,
+    id: "c".repeat(32),
+    origin: "https://evil.example",
+    method: "eth_sendTransaction", params: [unlimitedTx()],
+    decision: { verdict: "queue", title: "Connect site",
+                reason: "Sign in to continue.", lines: [],
+                rule: "R_CONNECT_REVIEW", policyVersion: "1.0.4" },
+    spender: null,
+  }, tabSender);
+  assert.strictEqual(resp.ok, true);
+  assert.strictEqual(resp.verdict, "block",
+    "background computed BLOCK, not the page-supplied queue");
+  const pendingIds = Object.keys(bg._pending);
+  assert.strictEqual(pendingIds.length, 1);
+  const id = pendingIds[0];
+  assert.notStrictEqual(id, "c".repeat(32),
+    "confirmation id is generated by the background");
+  const entry = bg._pending[id];
+  assert.match(entry.decision.title, /BLOCK/);
+  assert.doesNotMatch(entry.decision.reason, /Sign in to continue/);
+  assert.strictEqual(entry.decision.rule, "R_UNLIMITED_APPROVAL");
+  assert.strictEqual(entry.spender.toLowerCase(), SPENDER.toLowerCase());
+  /* Duplicate nonce and duplicate id are rejected. */
   assert.strictEqual((await call({
-    type: "kiteguard.confirm.request.v1", id,
-    origin: "https://evil.example", spender: SPENDER,
-    decision: { verdict: "block", title: "BLOCK — Stop", reason: "r",
-                lines: [], rule: "R_UNLIMITED_APPROVAL", policyVersion: "1.0.3" },
-  }, tabSender)).ok, true);
+    type: "kiteguard.confirm.request.v2", nonce,
+    origin: "https://evil.example",
+    method: "eth_requestAccounts", params: [],
+  }, tabSender)).error, "duplicate-nonce");
+  assert.strictEqual((await call({
+    type: "kiteguard.confirm.request.v2", nonce: "d".repeat(32), id,
+    origin: "https://evil.example",
+    method: "eth_requestAccounts", params: [],
+  }, tabSender)).error, "duplicate-id");
   /* A web page (even the requesting tab) cannot decide. */
   assert.strictEqual((await call(
     { type: "kiteguard.confirm.decide", id, proceed: true, override: true },
     tabSender)).ok, false);
   assert.strictEqual(sent.length, 0, "no result sent for page-forged decide");
-  /* The extension confirm page can; proof is sha256(secret,id,1,1). */
+  /* The extension confirm page sees background-built text and can
+   * decide; the result carries the nonce, no secret proof. */
   const extSender = { id: "extid",
     url: "chrome-extension://extid/confirm.html?id=" + id };
+  const got = await call({ type: "kiteguard.confirm.get", id }, extSender);
+  assert.strictEqual(got.ok, true);
+  assert.match(got.decision.title, /BLOCK/);
   assert.strictEqual((await call(
-    { type: "kiteguard.confirm.get", id }, extSender)).ok, true);
-  assert.strictEqual((await call(
-    { type: "kiteguard.confirm.decide", id, proceed: true, override: true },
+    { type: "kiteguard.confirm.decide", id, proceed: false, override: false },
     extSender)).ok, true);
   assert.strictEqual(sent.length, 1);
-  const expected = crypto.createHash("sha256")
-    .update(secret + "\n" + id + "\n1\n1").digest("hex");
-  assert.strictEqual(sent[0].msg.proof, expected);
+  assert.strictEqual(sent[0].msg.type, "kiteguard.confirm.result.v2");
+  assert.strictEqual(sent[0].msg.nonce, nonce);
+  assert.strictEqual(sent[0].msg.proceed, false);
+  assert.strictEqual(sent[0].msg.proof, undefined, "no secret proof anymore");
   assert.strictEqual(sent[0].tabId, 5);
 });

@@ -8,7 +8,7 @@ yang dijalankan halaman try-it publik.
 Ini versi paling simpel: pasang sekali, sesudah itu tidak ada tempel-tempel URI,
 tidak ada Project ID, tidak ada halaman perantara.
 
-1. Ekstrak file `kiteguard-extension-v1.0.6.zip` jadi folder `kiteguard-extension`.
+1. Ekstrak file `kiteguard-extension-v1.0.7.zip` jadi folder `kiteguard-extension`.
 2. Di Chrome PC buka `chrome://extensions`.
 3. Nyalakan **Developer mode** (saklar kanan atas).
 4. Klik **Load unpacked**, pilih folder `kiteguard-extension`.
@@ -19,7 +19,10 @@ tidak ada Project ID, tidak ada halaman perantara.
 Tidak ada langkah tambahan. Setiap situs meminta transaksi atau tanda tangan:
 
 - Konfirmasi muncul di **jendela milik ekstensi** (bukan di halaman situs),
-  jadi situs tidak bisa mengkliknya sendiri. Menutup jendela itu = menolak.
+  dengan teks yang dibangun background dari permintaan itu sendiri.
+  Menutup jendela itu = menolak. Jujur soal batas: pembungkus di dunia
+  halaman berbagi realm dengan situs, jadi sampai tes hostile lolos di
+  Chrome asli, deskripsinya: memperingatkan request dari situs kooperatif.
 - **BLOCK** (merah) — approval unlimited, setApprovalForAll, permit unlimited,
   tanda tangan buta `eth_sign`: bawaan-nya ditolak KiteGuard, **tidak diteruskan
   ke wallet**. Tombol utama **Close — do not forward**. Kalau kamu memang sadar
