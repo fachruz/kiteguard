@@ -107,3 +107,23 @@ test("a real blocked run seals and verifies; rendered chain shows the head", asy
   assert.match(text, /Audit summary: \d+ sealed nodes/);
   assert.ok(text.includes(`head #${graph.summary.headHash.slice(0, 12)}`));
 });
+
+import { extensionReceiptToAuditEntry, sealExtensionReceipts, type ExtensionReceipt } from "../src/audit-graph.js";
+
+test("extension receipts seal to the canonical head hash", () => {
+  // The real 22 Dec 2026 PancakeSwap package (newest-first, as exported).
+  const pkg: ExtensionReceipt[] = [
+    { timestamp: "2026-12-22T04:44:33.030Z", verdict: "QUEUE", action: "continue", rule: "R_CONTRACT_CALL_REVIEW", method: "eth_sendTransaction", origin: "https://pancake.xyz", spender: "0x2f68417a18da681589f4ea64b9cc9839209acff7", override: false, policyVersion: "1.0.1" },
+    { timestamp: "2026-12-22T04:40:25.024Z", verdict: "QUEUE", action: "continue", rule: "R_WALLET_SETTING_REVIEW", method: "wallet_watchAsset", origin: "https://pancake.xyz", spender: null, override: false, policyVersion: "1.0.1" },
+    { timestamp: "2026-12-22T04:39:34.785Z", verdict: "QUEUE", action: "continue", rule: "R_WALLET_SETTING_REVIEW", method: "wallet_switchEthereumChain", origin: "https://pancake.xyz", spender: null, override: false, policyVersion: "1.0.1" },
+    { timestamp: "2026-12-22T04:39:28.767Z", verdict: "QUEUE", action: "continue", rule: "R_CONNECT_REVIEW", method: "eth_requestAccounts", origin: "https://pancake.xyz", spender: null, override: false, policyVersion: "1.0.1" },
+    { timestamp: "2026-12-22T04:39:11.511Z", verdict: "QUEUE", action: "continue", rule: "R_UNKNOWN_METHOD", method: "metamask_getProviderState", origin: "https://pancake.xyz", spender: null, override: false, policyVersion: "1.0.1" },
+  ];
+  const graph = sealExtensionReceipts(pkg);
+  assert.equal(graph.summary.headHash, "ceda04beb503b5d073f4858a2bbf8d69aa49cccb262e6fdbec23ff217ee1446b");
+  assert.deepEqual(graph.summary.verdicts, { ALLOW: 0, WARN: 5, BLOCK: 0 });
+  assert.equal(verifyAuditGraph(graph).ok, true);
+  const entry = extensionReceiptToAuditEntry(pkg[0]);
+  assert.equal(entry.step, "policy:eth_sendTransaction");
+  assert.equal(entry.explanation, "Verdict WARN continue");
+});

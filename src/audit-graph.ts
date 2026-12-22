@@ -266,3 +266,41 @@ export function renderAuditGraph(graph: AuditGraph): string {
   );
   return lines.join("\n");
 }
+
+/** Receipt shape recorded by the browser extension (v1.0.3+). */
+export interface ExtensionReceipt {
+  timestamp: string;
+  verdict: "ALLOW" | "QUEUE" | "BLOCK";
+  action: string;
+  rule: string;
+  method: string;
+  origin: string;
+  spender: string | null;
+  override: boolean;
+  policyVersion: string;
+}
+
+/**
+ * Canonical extension-receipt → audit-entry mapping. This is the one
+ * format both sides must use: the extension seal package, the local
+ * seal, and the OpenServ audit-graph input. QUEUE is the extension's
+ * name for the repo engine's WARN, so the explanation carries WARN
+ * (what verdict counters parse) while `data` keeps the receipt
+ * verbatim, QUEUE included. Sort receipts chronologically first;
+ * order is part of the proof.
+ */
+export function extensionReceiptToAuditEntry(receipt: ExtensionReceipt): ReceiptEntry {
+  const verdict = receipt.verdict === "QUEUE" ? "WARN" : receipt.verdict;
+  return {
+    ts: receipt.timestamp,
+    step: `policy:${receipt.method}`,
+    rule: receipt.rule,
+    explanation: `Verdict ${verdict} ${receipt.action}`,
+    data: { ...receipt },
+  };
+}
+
+export function sealExtensionReceipts(receipts: readonly ExtensionReceipt[]): AuditGraph {
+  const chronological = [...receipts].sort((a, b) => (a.timestamp < b.timestamp ? -1 : 1));
+  return buildAuditGraph(chronological.map(extensionReceiptToAuditEntry));
+}
