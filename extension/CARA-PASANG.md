@@ -8,7 +8,7 @@ yang dijalankan halaman try-it publik.
 Ini versi paling simpel: pasang sekali, sesudah itu tidak ada tempel-tempel URI,
 tidak ada Project ID, tidak ada halaman perantara.
 
-1. Ekstrak file `kiteguard-extension.zip` jadi folder `kiteguard-extension`.
+1. Ekstrak file `kiteguard-extension-v1.0.2.zip` jadi folder `kiteguard-extension`.
 2. Di Chrome PC buka `chrome://extensions`.
 3. Nyalakan **Developer mode** (saklar kanan atas).
 4. Klik **Load unpacked**, pilih folder `kiteguard-extension`.
@@ -19,10 +19,18 @@ tidak ada Project ID, tidak ada halaman perantara.
 Tidak ada langkah tambahan. Setiap situs meminta transaksi atau tanda tangan:
 
 - **BLOCK** (merah) — approval unlimited, setApprovalForAll, permit unlimited,
-  tanda tangan buta `eth_sign`: ditolak KiteGuard, **tidak pernah sampai ke wallet**.
+  tanda tangan buta `eth_sign`: bawaan-nya ditolak KiteGuard, **tidak diteruskan
+  ke wallet**. Tombol utama **Close — do not forward**. Kalau kamu memang sadar
+  dan tetap mau lanjut (mis. DEX tepercaya meminta approval unlimited), ada
+  jalan dua langkah: klik tautan kecil **I understand the risk**, baca
+  peringatan kedua (spender siapa, apa yang bisa dikuras, saran approval
+  terbatas), baru tombol **Continue anyway** muncul. Klik itu meneruskan
+  permintaan asli ke MetaMask, yang tetap penandatangan terakhir. Setiap
+  override tercatat di log receipt lokal (verdict, rule, waktu, situs,
+  spender), tidak dikirim ke server mana pun.
 - **QUEUE** (kuning) — transaksi/tanda tangan lain: popup KiteGuard muncul dulu
-  dengan alasannya. Klik **Lanjut ke wallet** kalau memang kamu yang memulai,
-  baru popup MetaMask/Bitget muncul. Klik **Tolak** kalau bukan kamu.
+  dengan alasannya. Klik **Continue to wallet** kalau memang kamu yang memulai,
+  baru popup MetaMask/Bitget muncul. Klik **Reject** kalau bukan kamu.
 - Metode baca (cek saldo, jaringan) lewat langsung tanpa popup.
 
 ## Jujur soal batas prototype ini

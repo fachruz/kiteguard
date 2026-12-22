@@ -1,7 +1,11 @@
-/* KiteGuard Chrome extension prototype v0.2.1
+/* KiteGuard Chrome extension v1.0.2 (policy v1.0.1, unchanged verdicts)
  * Decisions come from policy.js (the exact same file as the public
  * try-it page, byte-identical). This file only wraps the wallet
  * provider, shows the QUEUE/BLOCK popup, and forwards or rejects.
+ * BLOCK is the default: forwarding a blocked request needs a deliberate
+ * two-step override ("I understand the risk" -> second warning ->
+ * "Continue anyway"), and every override is recorded in a local receipt
+ * log. Nothing is sent to any server.
  * No keys, and the extension itself never sends funds.
  */
 (function () {
@@ -16,8 +20,45 @@
   }
   window.__kiteguardEvaluate = evaluate;
 
-  /* Popup overlay */
-  function askUser(decision) {
+  /* Local override receipts: in-memory + localStorage on this origin.
+   * Never sent anywhere. */
+  var receipts = [];
+  try { receipts = JSON.parse(localStorage.getItem("kiteguard.receipts.v1") || "[]"); } catch (e) { receipts = []; }
+  window.__kiteguardReceipts = receipts;
+  function logReceipt(r) {
+    receipts.push(r);
+    try { localStorage.setItem("kiteguard.receipts.v1", JSON.stringify(receipts)); } catch (e) {}
+  }
+  function extractSpender(method, params) {
+    try {
+      var tx = (params && params[0]) || {};
+      if (method === "wallet_sendCalls") {
+        var calls = Array.isArray(tx.calls) ? tx.calls : [];
+        for (var i = 0; i < calls.length; i++) {
+          var sp = extractSpender("eth_sendTransaction", [calls[i]]);
+          if (sp) return sp;
+        }
+        return null;
+      }
+      var data = String(tx.data || tx.input || "");
+      var sel = data.slice(0, 10).toLowerCase();
+      var wordAddr = function (idx) {
+        var w = data.slice(10 + idx * 64, 10 + (idx + 1) * 64);
+        return w.length === 64 ? "0x" + w.slice(24) : null;
+      };
+      if (sel === "0x095ea7b3" || sel === "0x39509351" || sel === "0xa22cb465") return wordAddr(0);
+      if (sel === "0x87517c45" || sel === "0xd505accf") return wordAddr(1);
+      if (method === "eth_signTypedData_v4" || method === "eth_signTypedData") {
+        var td = typeof params[1] === "string" ? JSON.parse(params[1]) : params[1];
+        var m = td && td.message;
+        if (m) return m.spender || (m.details && m.details.spender) || null;
+      }
+      return tx.to || null;
+    } catch (e) { return null; }
+  }
+
+  /* Popup overlay. Resolves {proceed, override}. */
+  function askUser(decision, spender) {
     return new Promise(function (resolve) {
       var host = document.createElement("div");
       host.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:rgba(10,12,20,.55);display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif";
@@ -43,12 +84,45 @@
         return b;
       }
       if (isBlock) {
-        row.appendChild(btn("Close — do not forward", "#c81e1e", false));
+        row.appendChild(btn("Close — do not forward", "#c81e1e", { proceed: false, override: false }));
       } else {
-        row.appendChild(btn("Reject", "#6b7280", false));
-        row.appendChild(btn("Continue to wallet", "#15803d", true));
+        row.appendChild(btn("Reject", "#6b7280", { proceed: false, override: false }));
+        row.appendChild(btn("Continue to wallet", "#15803d", { proceed: true, override: false }));
       }
       card.appendChild(h); card.appendChild(p); card.appendChild(pre); card.appendChild(row);
+      if (isBlock) {
+        var warn = document.createElement("div");
+        warn.style.cssText = "display:none;margin-top:14px;border:1px solid #fca5a5;background:#fef2f2;border-radius:10px;padding:12px;font-size:13px;line-height:1.5";
+        var wt = document.createElement("div");
+        wt.textContent =
+          "Second warning. Spender: " + (spender || "see details above") + ". " +
+          "If you continue, the original request goes to your wallet exactly as the site sent it, " +
+          "and MetaMask is the final signer. An approval with no limit lets that spender take " +
+          "the approved token from your wallet at any time, in any amount, until you revoke it. " +
+          "Safer path: close this, and in the site choose a limited approval for only the amount " +
+          "this transaction needs. Continuing records an override receipt locally (verdict, rule, " +
+          "time, site, spender) — it is not sent to any server.";
+        warn.appendChild(wt);
+        var wrow = document.createElement("div");
+        wrow.style.cssText = "display:flex;gap:10px;justify-content:flex-end;margin-top:10px";
+        var anyway = document.createElement("button");
+        anyway.textContent = "Continue anyway";
+        anyway.style.cssText = "border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;background:#7f1d1d;color:#fff";
+        anyway.onclick = function () { host.remove(); resolve({ proceed: true, override: true }); };
+        wrow.appendChild(anyway);
+        warn.appendChild(wrow);
+        var link = document.createElement("a");
+        link.textContent = "I understand the risk";
+        link.href = "#";
+        link.style.cssText = "display:inline-block;margin-top:12px;font-size:12px;color:#6b7280;text-decoration:underline;cursor:pointer";
+        link.onclick = function (ev) {
+          if (ev && ev.preventDefault) ev.preventDefault();
+          warn.style.display = "block";
+          link.style.display = "none";
+        };
+        card.appendChild(link);
+        card.appendChild(warn);
+      }
       host.appendChild(card);
       (document.body || document.documentElement).appendChild(host);
     });
@@ -64,8 +138,16 @@
       if (READ_ONLY[method]) return original(args); /* unknown methods are evaluated too: policy QUEUEs them */
       var decision = evaluate(method, args.params, location.origin);
       if (decision.verdict === "allow") return original(args);
-      return askUser(decision).then(function (proceed) {
-        if (!proceed) {
+      var spender = extractSpender(method, args.params);
+      return askUser(decision, spender).then(function (answer) {
+        if (answer && answer.override) {
+          logReceipt({
+            verdict: "BLOCK", rule: decision.rule, override: true,
+            timestamp: new Date().toISOString(), origin: location.origin,
+            spender: spender, method: method, policyVersion: decision.policyVersion
+          });
+        }
+        if (!answer || !answer.proceed) {
           var err = new Error("KiteGuard " + decision.verdict.toUpperCase() + ": " + decision.reason);
           err.code = 4001;
           throw err;
