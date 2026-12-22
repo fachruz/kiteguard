@@ -1,0 +1,116 @@
+{
+  "kind": "kiteguard.agent-receipt",
+  "version": 1,
+  "runId": "42ae0a32-15b0-4d8f-a84c-bca5d2a16710",
+  "mode": "live",
+  "service": "anchor-x402 token price",
+  "url": "https://api.anchor-x402.com/v1/price/token",
+  "method": "POST",
+  "body": {
+    "symbol": "ETH"
+  },
+  "amountUsd": 0.001,
+  "network": "eip155:8453",
+  "verdict": "ALLOW",
+  "rule": "within injection screen, denylist, per-transaction cap, session budget and warn threshold",
+  "decidedAt": "2026-12-22T11:28:58.500Z",
+  "payment": {
+    "executed": true,
+    "startedAt": "2026-12-22T11:28:59.196Z",
+    "finishedAt": "2026-12-22T11:29:01.473Z",
+    "idempotencyKey": "kiteguard-42ae0a32-15b0-4d8f-a84c-bca5d2a16710",
+    "txHash": "0x269c9a2a884f0bf53134e95b74ec014eae7c34a25d41274423292f3e8bdf79f9",
+    "httpStatus": 200,
+    "kpassExitCode": 0,
+    "response": {
+      "_version": "1",
+      "allowance_id": "",
+      "delegation": {
+        "payment_policy": {
+          "currency": "USD",
+          "max_amount_per_tx": "0.01",
+          "max_total_amount": "0.05"
+        },
+        "task": {
+          "summary": "KiteGuard agent pipeline proof: one anchor-x402 token price call"
+        }
+      },
+      "hint": "x402 request to https://api.anchor-x402.com/v1/price/token completed with HTTP 200.",
+      "next_command": "",
+      "payment": {
+        "amount": "1000",
+        "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "network": "eip155:8453",
+        "protocol": "x402",
+        "response_body": "",
+        "status_code": 200,
+        "transaction_hash": "0x269c9a2a884f0bf53134e95b74ec014eae7c34a25d41274423292f3e8bdf79f9"
+      },
+      "payment_requirement": {
+        "amount": "0.001",
+        "amount_onchain": "1000",
+        "asset": "USDC",
+        "decimals": 6
+      },
+      "session_id": "agent_session_01a29d81-c038-710c-b748-8579c8e1fb96",
+      "session_status": "active",
+      "status": "success",
+      "usage": {
+        "asset_symbol": "USDC",
+        "charged_total": "0.001",
+        "charged_total_raw": "1000",
+        "decimals": 6,
+        "refunded_total": "0",
+        "refunded_total_raw": "0",
+        "reserved_total": "0",
+        "reserved_total_raw": "0",
+        "spent_total": "0.001",
+        "spent_total_raw": "1000"
+      },
+      "x402": {
+        "chain_id": 2366,
+        "method": "POST",
+        "network": "eip155:8453",
+        "parsed_response_body": {
+          "age_seconds": 0,
+          "chain": null,
+          "contract": null,
+          "fetched_at": 1797938941,
+          "market_cap_usd": 180162785056.5544,
+          "name": "Ethereum",
+          "source": "coingecko",
+          "symbol": "ETH",
+          "usd": 1472.81,
+          "usd_24h_change_pct": -1.427802635502843,
+          "x402_related": [
+            {
+              "method": "GET",
+              "price": "$0.001",
+              "reason": "OFAC SDN + AML screening for any wallet you transact with (EVM or Solana)",
+              "resource": "https://api.anchor-x402.com/v1/screen"
+            }
+          ]
+        },
+        "payment_response": {
+          "network": "eip155:8453",
+          "payer": "0x2e3c81AD41BAF416ADde490a1a06D7D9a7297567",
+          "success": true,
+          "transaction": "0x269c9a2a884f0bf53134e95b74ec014eae7c34a25d41274423292f3e8bdf79f9"
+        },
+        "response_body": "{\"symbol\":\"ETH\",\"name\":\"Ethereum\",\"contract\":null,\"chain\":null,\"usd\":1472.81,\"usd_24h_change_pct\":-1.427802635502843,\"market_cap_usd\":180162785056.5544,\"source\":\"coingecko\",\"fetched_at\":1797938941,\"age_seconds\":0,\"x402_related\":[{\"resource\":\"https://api.anchor-x402.com/v1/screen\",\"method\":\"GET\",\"price\":\"$0.001\",\"reason\":\"OFAC SDN + AML screening for any wallet you transact with (EVM or Solana)\"}]}",
+        "response_headers": {
+          "Apigw-Requestid": "IyPHngHVoAMEJbg=",
+          "Content-Length": "400",
+          "Content-Type": "application/json",
+          "Date": "Tue, 22 Dec 2026 11:29:02 GMT",
+          "Payment-Response": "eyJzdWNjZXNzIjp0cnVlLCJwYXllciI6IjB4MmUzYzgxQUQ0MUJBRjQxNkFEZGU0OTBhMWEwNkQ3RDlhNzI5NzU2NyIsInRyYW5zYWN0aW9uIjoiMHgyNjljOWEyYTg4NGYwYmY1MzEzNGU5NWI3NGVjMDE0ZWFlN2MzNGEyNWQ0MTI3NDQyMzI5MmYzZThiZGY3OWY5IiwibmV0d29yayI6ImVpcDE1NTo4NDUzIn0="
+        },
+        "status_code": 200,
+        "url": "https://api.anchor-x402.com/v1/price/token",
+        "wallet_address": "0x2e3c81AD41BAF416ADde490a1a06D7D9a7297567",
+        "wallet_type": "agent_wallet"
+      }
+    }
+  },
+  "sessionId": "agent_session_01a29d81-c038-710c-b748-8579c8e1fb96"
+}

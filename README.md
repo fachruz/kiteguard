@@ -1,24 +1,39 @@
-# KiteGuard — payment request checker
+# KiteGuard — AI-agent payment guard
 
-**Try it (no wallet needed):** https://fachruz.github.io/kiteguard/
+**Try the policy checker (no wallet needed):** https://fachruz.github.io/kiteguard/
 
-KiteGuard checks wallet/agent payment requests **before** money moves and
-returns a deterministic verdict: **ALLOW**, **QUEUE** (wait for the owner),
-or **BLOCK**. Code decides; a model only explains.
+KiteGuard was born as a guard for **AI-agent payments**, not as a browser
+extension. The model proposes and explains; deterministic policy code
+decides **ALLOW**, **QUEUE** (wait for the owner), or **BLOCK** before
+money moves. On an ALLOW, the agent pays through a passkey-approved
+Kite Passport session over x402, and the receipt — deciding rule kept
+separate from the model's explanation — is sealed into the OpenServ
+audit graph. That agent path is the product: SERV Graphs decide and
+prove, Kite Passport/x402 pays.
+
+Two further surfaces run the **same policy code**, as demos of it:
 
 - **Public checker** (`docs/`): enter a request, get the verdict and the
   rule that fired, with a replayable verification trace. It asks for no
   wallet and signs nothing.
-- **Browser extension** (`extension/`, optional local test): wraps the
-  wallet provider on websites and shows its review before the wallet
-  prompt. Manual install for now; use a throwaway profile with an
-  empty/test wallet.
+- **Browser extension** (`extension/`, second surface): the same policy
+  warning a human before their wallet prompt. It is a demonstration of
+  the policy in a human wallet, not the main product. Manual install
+  for now; use a throwaway profile with an empty/test wallet.
 - **One shared policy**: `docs/policy.js` and `extension/policy.js` are
   byte-identical (policy v1.0.5, frozen null-prototype exports);
   `scripts/check-policy-parity.sh` and `test/policy-bypass.test.cjs` fail
   if they ever differ, and the tests pin the bypass cases (Permit2 nested
   allowances, DAI-style `allowed:true`, `increaseAllowance`,
   `wallet_sendCalls` batches, `eth_signTransaction`, unknown methods).
+
+Agent pipeline, proven in one automatic run (22 Dec 2026):
+`src/agent-pipeline.ts` evaluated the intent, recorded ALLOW at 2026-12-22T11:28:58.500Z,
+and only then paid anchor-x402 $0.001 USDC on Base
+(started 2026-12-22T11:28:59.196Z, finished 2026-12-22T11:29:01.473Z, HTTP 200).
+Tx hash, saved automatically from the kpass response:
+`0x269c9a2a884f0bf53134e95b74ec014eae7c34a25d41274423292f3e8bdf79f9`.
+Raw receipt, unedited: [`receipts/agent-live-approved-22dec2026.json`](receipts/agent-live-approved-22dec2026.json).
 
 Honest limits, stated plainly: **a malicious page can bypass this
 extension.** It is described as **warns on requests from cooperative
@@ -57,8 +72,9 @@ published transaction hash.
 **Track:** SERV Hackathon Edition 02 — **Kite** (with GoKiteAI)
 **Stack:** SERV Reasoning + SERV Graphs (OpenServ) · Kite Agent Passport (`kpass`) · x402 · TypeScript
 
-The checker above grew out of the hackathon build below: a procurement
-agent whose every payment passes the same deterministic policy gate.
+The checker and extension above are second surfaces of the hackathon
+build below: a procurement agent whose every payment passes the same
+deterministic policy gate.
 
 ## Pitch (hackathon build)
 

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KiteGuard — open-source payment request checker</title>
+<title>KiteGuard — AI-agent payment guard, policy checker</title>
 <style>
   :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--text:#e6edf3;--muted:#9aa7b4;
         --allow:#2ea043;--queue:#d29922;--block:#f85149;--accent:#58a6ff}
@@ -45,14 +45,23 @@
 <body>
 <main>
 
-  <h1>KiteGuard — payment request checker</h1>
+  <h1>KiteGuard — AI-agent payment guard</h1>
   <p class="sub">Open-source project: <a href="https://github.com/fachruz/kiteguard">github.com/fachruz/kiteguard</a>.
      <b>This page asks for no wallet.</b> There is no connect button, no signature
      request, and no funds move here. Wallet-connect was removed on 22 Dec 2026
      after MetaMask flagged this new domain; rather than ask anyone to click
      through a warning, the checker now stands on its own.</p>
-  <p class="sub">Deterministic rules return <b>ALLOW</b>, <b>QUEUE</b> (wait for the owner),
-     or <b>BLOCK</b>. Code decides; a model only explains.</p>
+  <p class="sub">KiteGuard was born guarding <b>AI-agent payments</b>: the model proposes,
+     deterministic policy code returns <b>ALLOW</b>, <b>QUEUE</b> (wait for the owner),
+     or <b>BLOCK</b> before money moves; on ALLOW the agent pays via a
+     passkey-approved Kite Passport session over x402, and the receipt is
+     sealed in the OpenServ audit graph. This page is the public checker for
+     that policy, and the browser extension further down is a second surface
+     showing the same policy in a human wallet — neither is the main product.
+     Agent pipeline proven in one automatic run (22 Dec 2026): ALLOW at
+     2026-12-22T11:28:58.500Z, then anchor-x402 paid $0.001 USDC on Base, HTTP 200,
+     tx <code>0x269c9a2a884f0bf53134e95b74ec014eae7c34a25d41274423292f3e8bdf79f9</code>. Raw receipt in the repo:
+     <code>receipts/agent-live-approved-22dec2026.json</code>.</p>
   <div class="card">
     <p style="margin:0"><b>Same code, not a copy.</b> This page loads
        <a href="https://github.com/fachruz/kiteguard/blob/main/docs/policy.js"><code>docs/policy.js</code></a>;
