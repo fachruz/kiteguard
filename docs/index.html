@@ -323,8 +323,9 @@
     if (code === 4001) return "Connection rejected in " + name +
       " (error 4001). Press Try again and approve if you want to connect.";
     if (code === "KG_TIMEOUT") return name + " did not answer within 15 " +
-      "seconds. The prompt may be hidden behind the side panel: click the " +
-      name + " toolbar icon and approve or reject there, then press Try again.";
+      "seconds. No second request was sent. The prompt may be hidden behind " +
+      "the side panel: click the " + name + " toolbar icon, expand it, and " +
+      "approve or reject there. This page updates by itself when you do.";
     return "Connection not completed" + (code != null ? " (error " + code + ")" : "") +
       ": " + (e && e.message ? e.message : e) + ". Press Try again.";
   }
@@ -336,6 +337,11 @@
     $("btn-connect").textContent = "Reconnect wallet";
   }
   function refreshChainAndShow(addr) {
+    /* UI first, RPC second: a hanging chain/RPC call must never hide a
+       successful connection (Claude pattern, 22 Dec 2026). */
+    showConnected(addr, null);
+    setStatus("Connected (read-only) via " + activeName + ": " + addr +
+      " · checking network… Nothing was signed.");
     withTimeout(activeProvider.request({ method: "eth_chainId" }), 5000)
       .then(function (chainId) { showConnected(addr, chainId); })
       .catch(function () { showConnected(addr, null); });
@@ -383,7 +389,7 @@
 
   $("btn-connect").addEventListener("click", function () {
     var btn = $("btn-connect");
-    if (connectPending) return;
+    if (connectPending) return; /* one request only, ever */
     var c = currentCandidate();
     if (!c) {
       setStatus("No injected wallet found in this browser. Install MetaMask/Bitget, " +
@@ -392,24 +398,18 @@
     }
     activeProvider = c.provider; activeName = providerLabel(c);
     attachListeners(activeProvider);
-    if (knownAccounts && knownAccounts[0]) { refreshChainAndShow(knownAccounts[0]); return; }
     connectPending = true;
     btn.disabled = true;
     btn.textContent = "Connecting…";
-    setStatus("Asking " + activeName + " to connect (detected: " + detectedNames() +
-      "). Approve in the " + activeName + " popup; if none appears, click its toolbar icon.");
-    /* Synchronous call inside the click: some wallets only show the prompt
-       for requests made directly from a user gesture. */
-    var requestPromise;
-    try {
-      requestPromise = activeProvider.request({ method: "eth_requestAccounts" });
-    } catch (syncErr) {
-      connectPending = false; btn.disabled = false; btn.textContent = "Try again";
-      setStatus(describeConnectError(syncErr, activeName));
-      return;
+    setStatus("Checking " + activeName + " (detected: " + detectedNames() + ")…");
+
+    function finish() { connectPending = false; btn.disabled = false; }
+    function fail(e) {
+      finish(); btn.textContent = "Try again";
+      setStatus(describeConnectError(e, activeName));
     }
-    withTimeout(requestPromise, CONNECT_TIMEOUT_MS).then(function (accounts) {
-      connectPending = false; btn.disabled = false;
+    function succeed(accounts) {
+      finish();
       if (!accounts || !accounts[0]) {
         btn.textContent = "Try again";
         setStatus(activeName + " returned no account. Unlock the wallet, " +
@@ -417,11 +417,35 @@
         return;
       }
       knownAccounts = accounts;
-      refreshChainAndShow(accounts[0]);
-    }).catch(function (e) {
-      connectPending = false; btn.disabled = false; btn.textContent = "Try again";
-      setStatus(describeConnectError(e, activeName));
-    });
+      refreshChainAndShow(accounts[0]); /* UI first, RPC second */
+    }
+    function requestAccounts() {
+      setStatus("Asking " + activeName + " to connect. Approve in the " +
+        activeName + " popup; if none appears, click its toolbar icon and expand the panel.");
+      var requestPromise;
+      try {
+        requestPromise = activeProvider.request({ method: "eth_requestAccounts" });
+      } catch (syncErr) { fail(syncErr); return; }
+      /* Timeout only changes the message. The original request stays the
+         only pending one; when the user approves/rejects in the wallet,
+         this same promise settles and the UI follows. No second request. */
+      var settled = false;
+      setTimeout(function () {
+        if (!settled) setStatus(describeConnectError({ code: "KG_TIMEOUT" }, activeName));
+      }, CONNECT_TIMEOUT_MS);
+      Promise.resolve(requestPromise).then(function (accounts) {
+        settled = true; succeed(accounts);
+      }, function (e) { settled = true; fail(e); });
+    }
+
+    /* eth_accounts first: already connected = no new prompt at all. */
+    if (knownAccounts && knownAccounts[0]) { succeed(knownAccounts); return; }
+    withTimeout(activeProvider.request({ method: "eth_accounts" }), 5000)
+      .then(function (accounts) {
+        if (accounts && accounts[0]) succeed(accounts);
+        else requestAccounts();
+      })
+      .catch(function () { requestAccounts(); });
   });
 
   window.__kiteguardConnectLogic = {
