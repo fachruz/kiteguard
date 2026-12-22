@@ -16,8 +16,13 @@ button.danger{background:#c81e1e}
 Stored only in this browser (<code>chrome.storage.local</code>). Nothing is sent to any server.</p>
 <div class="row">
 <button id="export" type="button">Export JSON</button>
+<button id="seal" type="button">Seal to OpenServ</button>
 <button id="clear" type="button" class="danger">Clear history</button>
 </div>
+<p class="sub" id="seal-note">“Seal to OpenServ” prepares a seal-ready receipt
+package (JSON) at your request. Direct delivery to the OpenServ audit graph is
+<b>not connected yet</b> — nothing is sent anywhere automatically or in the
+background. You decide if and when the package is submitted.</p>
 <div id="list"><p class="empty">Loading…</p></div>
 <script src="history.js"></script>
 </body></html>

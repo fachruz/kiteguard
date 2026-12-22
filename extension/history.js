@@ -5,6 +5,19 @@ function newestFirst(list) { return (Array.isArray(list) ? list.slice() : []).re
 function toExport(list) {
   return JSON.stringify({ exportedAt: new Date().toISOString(), receipts: newestFirst(list) }, null, 2);
 }
+function toSealPackage(list) {
+  /* Seal-ready package for the OpenServ audit graph, prepared only when
+   * the user clicks. Direct delivery is NOT connected yet: this function
+   * only builds the JSON; nothing is sent to any server. */
+  return JSON.stringify({
+    kind: "kiteguard.receipt-seal-package",
+    version: 1,
+    preparedAt: new Date().toISOString(),
+    delivery: "not-connected",
+    note: "Prepared at the user's request. Direct delivery to the OpenServ audit graph is not connected yet; this package has not been sent anywhere.",
+    receipts: newestFirst(list)
+  }, null, 2);
+}
 function entryText(r) {
   return r.verdict + " · " + r.action + (r.override ? " · override" : "") +
     " · " + r.rule + " · policy v" + r.policyVersion + "\n" +
@@ -45,6 +58,16 @@ if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.s
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
     });
   };
+  document.getElementById("seal").onclick = function () {
+    chrome.storage.local.get(KEY, function (d) {
+      var blob = new Blob([toSealPackage(d && d[KEY])], { type: "application/json" });
+      var a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "kiteguard-seal-package.json";
+      a.click();
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+    });
+  };
   document.getElementById("clear").onclick = function () {
     if (!confirm("Delete all KiteGuard receipts stored in this browser?")) return;
     chrome.storage.local.remove(KEY, load);
@@ -52,5 +75,5 @@ if (typeof document !== "undefined" && typeof chrome !== "undefined" && chrome.s
   load();
 }
 if (typeof globalThis !== "undefined") {
-  globalThis.__kiteguardHistory = { newestFirst: newestFirst, toExport: toExport, entryText: entryText, KEY: KEY };
+  globalThis.__kiteguardHistory = { newestFirst: newestFirst, toExport: toExport, toSealPackage: toSealPackage, entryText: entryText, KEY: KEY };
 }
