@@ -241,30 +241,195 @@
   }
   $("btn-check").addEventListener("click", runCheck);
 
-  /* Read-only wallet connect: address + network only. */
+  /* Read-only wallet connect: address + network only.
+     Fixes for the 22 Dec 2026 hang ("Waiting for wallet approval..." forever):
+     - EIP-6963 provider discovery, MetaMask preferred. The old code picked
+       Bitget (window.bitkeep) first, so the request could go to a wallet
+       that never showed a prompt while MetaMask sat open doing nothing.
+     - eth_accounts checked on load: already-connected shows immediately.
+     - eth_requestAccounts called synchronously inside the click handler.
+     - 15s timeout + explicit -32002 / 4001 handling: never waits forever. */
   var chains = { "0x1": "Ethereum", "0x2105": "Base", "0x38": "BNB Chain",
                  "0x89": "Polygon", "0xa4b1": "Arbitrum" };
-  function provider() {
-    if (window.bitkeep && window.bitkeep.ethereum) return window.bitkeep.ethereum;
-    return window.ethereum || null;
+  var CONNECT_TIMEOUT_MS = 15000;
+  var discovered = []; /* [{info:{name,rdns}, provider}] via EIP-6963 */
+  var activeProvider = null, activeName = null, knownAccounts = null;
+  var connectPending = false;
+
+  function providerLabel(c) {
+    if (!c) return "wallet";
+    if (c.info && c.info.name) return c.info.name;
+    var p = c.provider || c;
+    if (p && p.isMetaMask) return "MetaMask";
+    if (p && (p.isBitKeep || p.isBitget)) return "Bitget Wallet";
+    return "Injected wallet";
   }
+  function isMetaMaskCandidate(c) {
+    if (!c) return false;
+    if (c.info && (c.info.rdns === "io.metamask" ||
+        /metamask/i.test(c.info.name || ""))) return true;
+    var p = c.provider || c;
+    return !!(p && p.isMetaMask);
+  }
+  function pickCandidate(list) {
+    if (!list || !list.length) return null;
+    for (var i = 0; i < list.length; i++)
+      if (isMetaMaskCandidate(list[i])) return list[i];
+    return list[0];
+  }
+  function fallbackCandidates() {
+    var out = [], seen = [];
+    function add(p, name) {
+      if (p && typeof p.request === "function" && seen.indexOf(p) < 0) {
+        seen.push(p); out.push({ info: { name: name }, provider: p });
+      }
+    }
+    var eth = window.ethereum;
+    if (eth && eth.providers && eth.providers.length) {
+      eth.providers.forEach(function (p) {
+        add(p, p.isMetaMask ? "MetaMask" : "Injected wallet");
+      });
+    }
+    add(eth, eth && eth.isMetaMask ? "MetaMask" : "Injected wallet");
+    if (window.bitkeep) add(window.bitkeep.ethereum, "Bitget Wallet");
+    return out;
+  }
+  function currentCandidate() {
+    return pickCandidate(discovered) || pickCandidate(fallbackCandidates());
+  }
+  function detectedNames() {
+    var list = discovered.length ? discovered : fallbackCandidates();
+    return list.map(providerLabel).join(", ");
+  }
+  function withTimeout(promise, ms) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var timer = setTimeout(function () {
+        if (!done) { done = true;
+          var e = new Error("timeout"); e.code = "KG_TIMEOUT"; reject(e); }
+      }, ms);
+      Promise.resolve(promise).then(function (v) {
+        if (!done) { done = true; clearTimeout(timer); resolve(v); }
+      }, function (e) {
+        if (!done) { done = true; clearTimeout(timer); reject(e); }
+      });
+    });
+  }
+  function describeConnectError(e, name) {
+    var code = e && e.code != null ? e.code : null;
+    if (code === -32002) return "A connection request is already pending in " +
+      name + " (error -32002). Click the " + name + " icon in your browser " +
+      "toolbar, finish or reject that hanging prompt, then press Try again.";
+    if (code === 4001) return "Connection rejected in " + name +
+      " (error 4001). Press Try again and approve if you want to connect.";
+    if (code === "KG_TIMEOUT") return name + " did not answer within 15 " +
+      "seconds. The prompt may be hidden behind the side panel: click the " +
+      name + " toolbar icon and approve or reject there, then press Try again.";
+    return "Connection not completed" + (code != null ? " (error " + code + ")" : "") +
+      ": " + (e && e.message ? e.message : e) + ". Press Try again.";
+  }
+  function setStatus(text) { $("wallet-status").textContent = text; }
+  function showConnected(addr, chainId) {
+    setStatus("Connected (read-only) via " + activeName + ": " + addr +
+      " · network " + (chainId ? (chains[chainId] || chainId) : "unknown") +
+      ". Nothing was signed.");
+    $("btn-connect").textContent = "Reconnect wallet";
+  }
+  function refreshChainAndShow(addr) {
+    withTimeout(activeProvider.request({ method: "eth_chainId" }), 5000)
+      .then(function (chainId) { showConnected(addr, chainId); })
+      .catch(function () { showConnected(addr, null); });
+  }
+  function attachListeners(p) {
+    if (!p || typeof p.on !== "function" || p.__kgListening) return;
+    p.__kgListening = true;
+    p.on("accountsChanged", function (accounts) {
+      knownAccounts = accounts && accounts.length ? accounts : null;
+      if (knownAccounts) refreshChainAndShow(knownAccounts[0]);
+      else { setStatus("Wallet disconnected. The checker below works without one.");
+             $("btn-connect").textContent = "Connect wallet"; }
+    });
+    p.on("chainChanged", function (chainId) {
+      if (knownAccounts && knownAccounts[0]) showConnected(knownAccounts[0], chainId);
+    });
+  }
+  function checkAlreadyConnected() {
+    var c = currentCandidate();
+    if (!c) return;
+    activeProvider = c.provider; activeName = providerLabel(c);
+    attachListeners(activeProvider);
+    withTimeout(activeProvider.request({ method: "eth_accounts" }), 5000)
+      .then(function (accounts) {
+        if (accounts && accounts[0]) {
+          knownAccounts = accounts;
+          refreshChainAndShow(accounts[0]);
+        } else {
+          setStatus("Detected: " + detectedNames() + ". Not connected yet — " +
+            "press Connect wallet. The checker below works without one.");
+        }
+      }).catch(function () { /* stay silent; click path reports errors */ });
+  }
+
+  window.addEventListener("eip6963:announceProvider", function (event) {
+    var d = event && event.detail;
+    if (!d || !d.provider) return;
+    for (var i = 0; i < discovered.length; i++)
+      if (discovered[i].provider === d.provider) return;
+    discovered.push({ info: d.info || {}, provider: d.provider });
+    if (!knownAccounts && !connectPending) checkAlreadyConnected();
+  });
+  try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch (e) {}
+  checkAlreadyConnected();
+
   $("btn-connect").addEventListener("click", function () {
-    var p = provider(), st = $("wallet-status");
-    if (!p) {
-      st.textContent = "No injected wallet found in this browser. Install MetaMask/Bitget, or use the checker without connecting.";
+    var btn = $("btn-connect");
+    if (connectPending) return;
+    var c = currentCandidate();
+    if (!c) {
+      setStatus("No injected wallet found in this browser. Install MetaMask/Bitget, " +
+        "unlock it, reload this page, or use the checker without connecting.");
       return;
     }
-    st.textContent = "Waiting for wallet approval…";
-    p.request({ method: "eth_requestAccounts" }).then(function (accounts) {
-      return p.request({ method: "eth_chainId" }).then(function (chainId) {
-        var addr = accounts && accounts[0] ? accounts[0] : "(none)";
-        st.textContent = "Connected (read-only): " + addr + " · network " +
-          (chains[chainId] || chainId) + ". Nothing was signed.";
-      });
+    activeProvider = c.provider; activeName = providerLabel(c);
+    attachListeners(activeProvider);
+    if (knownAccounts && knownAccounts[0]) { refreshChainAndShow(knownAccounts[0]); return; }
+    connectPending = true;
+    btn.disabled = true;
+    btn.textContent = "Connecting…";
+    setStatus("Asking " + activeName + " to connect (detected: " + detectedNames() +
+      "). Approve in the " + activeName + " popup; if none appears, click its toolbar icon.");
+    /* Synchronous call inside the click: some wallets only show the prompt
+       for requests made directly from a user gesture. */
+    var requestPromise;
+    try {
+      requestPromise = activeProvider.request({ method: "eth_requestAccounts" });
+    } catch (syncErr) {
+      connectPending = false; btn.disabled = false; btn.textContent = "Try again";
+      setStatus(describeConnectError(syncErr, activeName));
+      return;
+    }
+    withTimeout(requestPromise, CONNECT_TIMEOUT_MS).then(function (accounts) {
+      connectPending = false; btn.disabled = false;
+      if (!accounts || !accounts[0]) {
+        btn.textContent = "Try again";
+        setStatus(activeName + " returned no account. Unlock the wallet, " +
+          "select an account, then press Try again.");
+        return;
+      }
+      knownAccounts = accounts;
+      refreshChainAndShow(accounts[0]);
     }).catch(function (e) {
-      st.textContent = "Connection not completed: " + (e && e.message ? e.message : e);
+      connectPending = false; btn.disabled = false; btn.textContent = "Try again";
+      setStatus(describeConnectError(e, activeName));
     });
   });
+
+  window.__kiteguardConnectLogic = {
+    pickCandidate: pickCandidate,
+    describeConnectError: describeConnectError,
+    withTimeout: withTimeout,
+    providerLabel: providerLabel
+  };
 
   window.__kiteguardCheck = checkRequest; /* for automated verification */
 })();
