@@ -1,4 +1,4 @@
-/* KiteGuard background service worker v1.0.7.
+/* KiteGuard background service worker v1.0.8.
  * Jobs: (1) validate receipt messages from our content-script bridge
  * and append them to chrome.storage.local; (2) recompute the policy
  * verdict ITSELF from the request snapshot (policy.js, loaded below)

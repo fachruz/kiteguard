@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "KiteGuard \u2014 Wallet Guard",
-  "version": "1.0.7",
-  "description": "KiteGuard warns on wallet requests from cooperative sites: review in an extension-owned confirmation window, with text built by the background from the request snapshot, before a transaction/signature request reaches MetaMask/Bitget, including legacy send/sendAsync, iframes, and late-appearing providers. Policy v1.0.4, frozen null-prototype; requests snapshotted once; BLOCK override is a deliberate two-step action. Receipts stored only in this browser. Holds no keys, sends no funds.",
+  "version": "1.0.8",
+  "description": "KiteGuard warns on wallet requests from cooperative sites: review in an extension-owned confirmation window, with text built by the background from the request snapshot, before a transaction/signature request reaches MetaMask/Bitget, including legacy send/sendAsync, iframes, and late-appearing providers. A malicious page can bypass it (shared page realm). Policy v1.0.5; BLOCK covers specific decoded approval/permit formats incl. increaseApproval, on-chain DAI permit, multicall-wrapped blocked calls; other contract calls QUEUE. Requests snapshotted once; BLOCK override is a deliberate two-step action. Receipts stored only in this browser. Holds no keys, sends no funds.",
   "content_scripts": [
     {
       "matches": [

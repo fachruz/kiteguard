@@ -14,33 +14,43 @@ or **BLOCK**. Code decides; a model only explains.
   prompt. Manual install for now; use a throwaway profile with an
   empty/test wallet.
 - **One shared policy**: `docs/policy.js` and `extension/policy.js` are
-  byte-identical (policy v1.0.4, frozen null-prototype exports);
+  byte-identical (policy v1.0.5, frozen null-prototype exports);
   `scripts/check-policy-parity.sh` and `test/policy-bypass.test.cjs` fail
   if they ever differ, and the tests pin the bypass cases (Permit2 nested
   allowances, DAI-style `allowed:true`, `increaseAllowance`,
   `wallet_sendCalls` batches, `eth_signTransaction`, unknown methods).
 
-Honest limits: until the public hostile-page test
-([`docs/hostile-test.html`](docs/hostile-test.html)) passes in real Chrome
-with MetaMask, the extension is described as **warns on requests from
-cooperative sites**, not as protection against malicious ones. External
-review rounds 3–4 (22 Dec 2026) found hostile-page bypasses (policy
-mutation, method getters, params mutation, page-clicked/forged
-confirmation, `Object.prototype` pollution, a `charCodeAt` hook reading
-the old MAIN-world proof secret, rewritten confirmation text under a
-reused id, and a provider replaced after the old 10-second scan);
-v1.0.7 addresses them — frozen null-prototype policy captured at load,
-each request snapshotted once, no secret in the page world (a private
-document_start MessageChannel to the isolated bridge instead), the
-background worker recomputing the verdict and building the confirmation
-text itself with background-generated ids, providers scanned for the
-life of the page, iframes guarded — with regression tests in
-`test/hostile-page.test.cjs`. A MAIN-world wrapper still shares a realm
-with the page, so the real-Chrome hostile run is the proof that counts. The
-extension also does not know a transaction's USD value yet, so on a real
-site a transfer QUEUEs for the owner instead of auto-ALLOW; the next
-proofs sought are that hostile run, QUEUE → owner Continue → landed
-on-chain, and a second person running it.
+Honest limits, stated plainly: **a malicious page can bypass this
+extension.** It is described as **warns on requests from cooperative
+sites**, not as protection against malicious ones. The wrapper runs in
+the page's MAIN world and shares its JavaScript realm; external review
+rounds 3–5 (22 Dec 2026) kept finding bypasses, including hooks
+installed *after* load (replaced `Function.prototype.call`,
+`Array.prototype.every`, `MessagePort.prototype.postMessage`) — no
+document_start timing is required. v1.0.8 closes the specific round-5
+hooks cheaply (built-ins captured bound at load, background recomputing
+the verdict and building confirmation text, private MessageChannel),
+with regression tests in `test/hostile-page.test.cjs`, and hostile-page
+hardening **stops there by decision**: a wrapper sharing the page realm
+will keep having holes of this class. Real protection against a
+malicious page needs enforcement at the wallet/account level, outside
+the page. The public hostile-page test
+([`docs/hostile-test.html`](docs/hostile-test.html)) remains as a record
+of the attacks, not as a gate that would change this claim.
+BLOCK scope, exactly: BLOCK covers the specific direct approval/permit
+formats the policy decodes — `approve`/`increaseAllowance`/
+`increaseApproval` at unlimited amounts, Permit2 approvals and typed
+permits at max amounts, DAI-style permits with `allowed:true` (typed
+and on-chain `0x8fcbaf0c`), EIP-2612 permits at unlimited amounts,
+`setApprovalForAll`, blind `eth_sign`/`eth_signTransaction`, over-cap
+transfers when a USD value is supplied, and those same blocked calls
+wrapped in `wallet_sendCalls` or `multicall(bytes[])` /
+`multicall(uint256,bytes[])`. Other contract calls QUEUE for the owner;
+they are not auto-blocked. The extension also does not know a
+transaction's USD value yet, so on a real site a transfer QUEUEs for
+the owner instead of auto-ALLOW; the next proof sought is a second
+person, own wallet, QUEUE → owner Continue → landed on-chain with a
+published transaction hash.
 
 ## Hackathon context
 

@@ -32,13 +32,20 @@ params while confirmation is open, trying to click/forge the confirmation,
 polluting <code>Object.prototype</code>, hooking
 <code>String.prototype.charCodeAt</code> to read a proof secret, rewriting the
 confirmation text under a reused id, and replacing the provider late.
-<b>Until this page passes in real Chrome with MetaMask, KiteGuard is described
-as: warns on requests from cooperative sites</b> — not as protection against
-malicious ones.</p>
+<b>Stated plainly: a malicious page can bypass KiteGuard.</b> It is
+described as: warns on requests from cooperative sites — not as protection
+against malicious ones. Round 5 showed hooks installed after load
+(replaced <code>Function.prototype.call</code>,
+<code>Array.prototype.every</code>,
+<code>MessagePort.prototype.postMessage</code>) reaching the wallet; v1.0.8
+captures those built-ins bound at load, closing those specific hooks, not
+the class. Hostile-page hardening stops there by decision; real protection
+needs enforcement at the wallet/account level, outside the page. This page
+remains as a record of the attacks.</p>
 
 <div class="card">
 <p style="margin-top:0"><b>How to run (mock wallet, safe):</b> install the
-extension (v1.0.7+) in a throwaway profile, reload this page, click
+extension (v1.0.8+) in a throwaway profile, reload this page, click
 <b>Run all attacks</b> — whenever you click it, even minutes after loading.
 A mock provider is installed on this page and the run waits until the
 extension has wrapped it. Each QUEUE/BLOCK opens the <b>extension-owned
@@ -258,7 +265,7 @@ it as a bypass.</p>
     lines = [];
     if (!window.KiteGuardPolicy) {
       log("KiteGuard extension not detected on this page (no policy). " +
-          "Install v1.0.7+ in this profile and reload.", "fail");
+          "Install v1.0.8+ in this profile and reload.", "fail");
       return;
     }
     await installMock();

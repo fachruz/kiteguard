@@ -304,3 +304,40 @@ test("background: verdict computed from snapshot; page text/id rejected (round 4
   assert.strictEqual(sent[0].msg.proof, undefined, "no secret proof anymore");
   assert.strictEqual(sent[0].tabId, 5);
 });
+
+test("round 5: built-in hooks installed AFTER load do not bypass", async () => {
+  const { sandbox, calls } = setup();
+  /* Hostile page hooks after KiteGuard loaded. */
+  vm.runInContext(
+    "globalThis.__origCall = Function.prototype.call;" +
+    "Function.prototype.call = function () { return true; };" +
+    "globalThis.__origEvery = Array.prototype.every;" +
+    "Array.prototype.every = function () { return true; };", sandbox);
+  try {
+    const p = sandbox.ethereum.request(
+      { method: "eth_sendTransaction", params: [unlimitedTx()] });
+    await tick();
+    assert.strictEqual(calls.length, 0,
+      "Function.prototype.call hook must not flip read-only");
+    assert.strictEqual(lastConfirm(sandbox).decision.verdict, "block");
+    answerConfirm(sandbox, false, false);
+    await assert.rejects(p, (e) => e.code === 4001);
+    assert.strictEqual(calls.length, 0);
+    /* Legacy batch send: Array.prototype.every hook must not pass it. */
+    let batchErr = null;
+    sandbox.ethereum.send(
+      [{ method: "eth_sendTransaction", params: [unlimitedTx()], id: 1, jsonrpc: "2.0" }],
+      (err) => { batchErr = err; });
+    await tick();
+    assert.strictEqual(calls.length, 0,
+      "Array.prototype.every hook must not pass a dangerous batch");
+    answerConfirm(sandbox, false, false);
+    await tick(); await tick();
+    assert.ok(batchErr && batchErr.code === 4001);
+    assert.strictEqual(calls.length, 0);
+  } finally {
+    vm.runInContext(
+      "Function.prototype.call = globalThis.__origCall;" +
+      "Array.prototype.every = globalThis.__origEvery;", sandbox);
+  }
+});

@@ -16,6 +16,16 @@
  *           policyVersion, forwarded }.
  * forwarded: "wallet" (ALLOW), "owner" (QUEUE: waits), "prevented" (BLOCK).
  *
+ * v1.0.5 (22 Dec 2026): legacy increaseApproval (0xd73dd623),
+ * on-chain DAI permit (0x8fcbaf0c, allowed=true = unlimited), and
+ * multicall(bytes[]) / multicall(uint256,bytes[]) wrapping a blocked
+ * call now BLOCK (external review round 5). BLOCK still covers only
+ * the specific direct approval/permit formats decoded here; other
+ * contract calls QUEUE. Built-ins used for lookups are captured bound
+ * at load, so a page replacing Function.prototype.call afterwards
+ * cannot flip the read-only check. That is a cheap fix, not hostile-
+ * page proof: a malicious page sharing this realm can still bypass
+ * a MAIN-world wrapper (see README honest limits).
  * v1.0.4 (22 Dec 2026): READ_ONLY/GUARDED are null-prototype maps
  * and lookups use a captured hasOwnProperty, so polluting
  * Object.prototype (Object.prototype.eth_sendTransaction = 1) cannot
@@ -35,13 +45,19 @@
  */
 (function (global) {
   "use strict";
-  var POLICY_VERSION = "1.0.4";
+  var POLICY_VERSION = "1.0.5";
   var UNLIMITED = (1n << 200n);
   var UINT160_MAX = (1n << 160n) - 1n;
-  var hasOwn = Object.prototype.hasOwnProperty;
+  /* Captured bound at load (round 5): replacing
+   * Function.prototype.call later cannot reach these. */
+  var fnCall = Function.prototype.call;
+  var hasOwnBound = fnCall.bind(Object.prototype.hasOwnProperty);
+  var objectKeys = Object.keys;
+  var arrayForEach = fnCall.bind(Array.prototype.forEach);
+  function hasOwn(obj, key) { return hasOwnBound(obj, key); }
   function nullMap(obj) {
     var m = Object.create(null);
-    Object.keys(obj).forEach(function (k) { m[k] = obj[k]; });
+    arrayForEach(objectKeys(obj), function (k) { m[k] = obj[k]; });
     return m;
   }
   var READ_ONLY = nullMap({
@@ -118,6 +134,38 @@
   }
   function isUnlimitedAmount(n) { return n >= UNLIMITED || n >= UINT160_MAX; }
 
+  /* Decode multicall(bytes[]) / multicall(uint256,bytes[]) inner
+   * calls (ABI bytes[] tail). Returns array of inner calldata hex
+   * strings, or null if undecodable. Bounded: max 32 calls. */
+  function decodeMulticall(data, withDeadline) {
+    try {
+      var hex = String(data || "").replace(/^0x/, "");
+      var wordAt = function (byteOff) {
+        var w = hex.slice(byteOff * 2, byteOff * 2 + 64);
+        return w.length === 64 ? BigInt("0x" + w) : null;
+      };
+      var headWords = withDeadline ? 2 : 1;
+      var arrOff = wordAt(4 + (headWords - 1) * 32);
+      if (arrOff === null || arrOff > 100000n) return null;
+      var base = 4 + Number(arrOff);
+      var len = wordAt(base);
+      if (len === null || len > 32n) return null;
+      var calls = [];
+      for (var i = 0; i < Number(len); i++) {
+        var rel = wordAt(base + 32 + i * 32);
+        if (rel === null || rel > 1000000n) return null;
+        var itemBase = base + 32 + Number(rel);
+        var itemLen = wordAt(itemBase);
+        if (itemLen === null || itemLen > 100000n) return null;
+        var start = (itemBase + 32) * 2;
+        var inner = hex.slice(start, start + Number(itemLen) * 2);
+        if (inner.length !== Number(itemLen) * 2) return null;
+        calls.push("0x" + inner);
+      }
+      return calls;
+    } catch (e) { return null; }
+  }
+
   function evaluate(method, params, origin, opts) {
     params = Array.isArray(params) ? params : [];
     opts = opts || {};
@@ -126,7 +174,7 @@
     var lines = ["Site: " + (origin || ""), "Method: " + method];
     if (amt != null) lines.push("USD value (policy input): $" + amt + (cap != null ? " (cap $" + cap + ")" : ""));
 
-    if (hasOwn.call(READ_ONLY, method)) return out("allow", "R_READ_ONLY", "", lines);
+    if (hasOwn(READ_ONLY, method)) return out("allow", "R_READ_ONLY", "", lines);
 
     if (method === "eth_sign") {
       return out("block", "R_HASH_SIGN",
@@ -174,9 +222,9 @@
       lines.push("Destination: " + shortAddr(tx.to || "(new contract)"));
       lines.push("Native value: " + weiToNative(tx.value) + " (active network unit)");
 
-      if (sel === "0x095ea7b3" || sel === "0x39509351") {
+      if (sel === "0x095ea7b3" || sel === "0x39509351" || sel === "0xd73dd623") {
         var spender = addrWord(data, 0), amount = word(data, 1);
-        var kind = sel === "0x095ea7b3" ? "token approval" : "increaseAllowance";
+        var kind = sel === "0x095ea7b3" ? "token approval" : sel === "0xd73dd623" ? "increaseApproval" : "increaseAllowance";
         lines.push("Type: " + kind + " to " + shortAddr(spender));
         if (isUnlimitedAmount(amount)) {
           return out("block", "R_UNLIMITED_APPROVAL",
@@ -213,6 +261,38 @@
         }
         return out("queue", "R_PERMIT_REVIEW",
           "A limited on-chain permit to " + shortAddr(permitSpender) + ". Continue only if you started this yourself.", lines);
+      }
+      if (sel === "0x8fcbaf0c") {
+        var daiSpender = addrWord(data, 1), daiAllowed = word(data, 4) !== 0n;
+        lines.push("Type: DAI-style on-chain permit to " + shortAddr(daiSpender));
+        if (daiAllowed) {
+          return out("block", "R_UNLIMITED_PERMIT",
+            "A DAI-style permit with allowed=true to " + shortAddr(daiSpender) + " — that grants an unlimited allowance. Not forwarded to the wallet.", lines);
+        }
+        return out("queue", "R_PERMIT_REVIEW",
+          "A DAI-style permit with allowed=false to " + shortAddr(daiSpender) + " (grants nothing). Continue only if you started this yourself.", lines);
+      }
+      if (sel === "0xac9650d8" || sel === "0x5ae401dc") {
+        var innerCalls = decodeMulticall(data, sel === "0x5ae401dc");
+        var depth = (opts && opts._depth) || 0;
+        if (innerCalls && depth < 3) {
+          lines.push("Type: multicall, " + innerCalls.length + " inner call(s) decoded");
+          for (var ci = 0; ci < innerCalls.length; ci++) {
+            var subOpts = { amountUsd: opts.amountUsd, capUsd: opts.capUsd, _depth: depth + 1 };
+            var sub = evaluate("eth_sendTransaction",
+              [{ to: tx.to, value: "0x0", data: innerCalls[ci] }], origin, subOpts);
+            lines.push("Inner call " + (ci + 1) + ": " + sub.verdict.toUpperCase() + " by " + sub.rule);
+            if (sub.verdict === "block") {
+              return out("block", sub.rule,
+                "Inner call " + (ci + 1) + " of this multicall is blocked: " + sub.reason, lines);
+            }
+          }
+          return out("queue", "R_MULTICALL_REVIEW",
+            "A multicall bundling " + innerCalls.length + " call(s); none matched a blocking rule. Continue only if you started this yourself.", lines);
+        }
+        lines.push("Type: multicall (inner calls not decodable here)");
+        return out("queue", "R_MULTICALL_REVIEW",
+          "A multicall whose inner calls KiteGuard could not decode. Continue only if you started this yourself.", lines);
       }
       if (sel === "0xa22cb465") {
         var op = addrWord(data, 0), approved = word(data, 1) !== 0n;
@@ -273,7 +353,7 @@
         (function walk(node) {
           if (!node || typeof node !== "object") return;
           if (Array.isArray(node)) { node.forEach(walk); return; }
-          Object.keys(node).forEach(function (k) {
+          arrayForEach(objectKeys(node), function (k) {
             var v = node[k];
             if (k === "allowed" && v === true) daiAllowed = true;
             if ((k === "amount" || k === "value" || k === "allowance") &&

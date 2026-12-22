@@ -36,7 +36,15 @@
  * The expected head MUST come from outside the package (a published
  * value passed on the command line). A head carried inside the
  * package is never trusted: an edited package with its own
- * recomputed head must not verify. Unknown fields anywhere —
+ * recomputed head must not verify. Package metadata fields
+ * (kind/version/preparedAt/delivery/note) are UNSEALED: they are
+ * not hashed, editing the note does not change the verdict, and
+ * the output labels them unsealedMetadata so a "swap confirmed"
+ * note can never borrow the seal's authority. Unknown fields
+ * anywhere — including __proto__ at any level (round 5: the strict
+ * parser builds null-prototype objects, so __proto__ is an ordinary
+ * visible key that the unknown-field check rejects, never a
+ * prototype assignment) —
  * including top-level package fields (a fake txHash or a "swap
  * confirmed" note must not ride along, round 4) — duplicate JSON
  * keys anywhere in the package file, and
@@ -82,7 +90,9 @@ const WRAPPED_KEYS = nullMap({ ts: 1, step: 1, rule: 1, explanation: 1, data: 1 
 const DATA_KEYS = nullMap({ action: 1, method: 1, origin: 1, override: 1,
   policyVersion: 1, spender: 1, verdict: 1, rule: 1, timestamp: 1 });
 function onlyKeys(obj, allowed) {
-  return Object.keys(obj).every((k) => hasOwn.call(allowed, k) && allowed[k] === 1);
+  return Object.keys(obj).every((k) =>
+    k !== "__proto__" && k !== "constructor" && k !== "prototype" &&
+    hasOwn.call(allowed, k) && allowed[k] === 1);
 }
 function normalizeReceipt(r) {
   if (!r || typeof r !== "object" || Array.isArray(r)) return null;
@@ -215,7 +225,7 @@ function parseJsonStrict(text) {
     const c = text[i];
     if (c === "{") {
       i++;
-      const obj = {};
+      const obj = Object.create(null); /* __proto__ stays a visible key (round 5) */
       const seen = new Set();
       ws();
       if (text[i] === "}") { i++; return obj; }
@@ -264,10 +274,16 @@ function packageReceipts(input) {
   if (Array.isArray(input)) return { receipts: input };
   if (!input || typeof input !== "object") return { error: "bad-package" };
   const unknown = Object.keys(input).filter(
-    (k) => !hasOwn.call(PACKAGE_KEYS, k));
+    (k) => k === "__proto__" || k === "constructor" || k === "prototype" ||
+           !hasOwn.call(PACKAGE_KEYS, k));
   if (unknown.length) return { error: "unknown-package-field:" + unknown[0] };
   if (!Array.isArray(input.receipts)) return { error: "bad-package" };
-  return { receipts: input.receipts };
+  /* Metadata is NOT hashed; surface it labelled unsealed. */
+  const unsealedMetadata = {};
+  for (const k of ["kind", "version", "preparedAt", "delivery", "note"]) {
+    if (input[k] !== undefined) unsealedMetadata[k] = input[k];
+  }
+  return { receipts: input.receipts, unsealedMetadata };
 }
 function verifyPackageText(text, expectedHead) {
   let input;
@@ -283,7 +299,13 @@ function verifyPackageText(text, expectedHead) {
                ? input.receipts.length : 0,
              hashVerificationFailed: true, rule: pkg.error };
   }
-  return verifyReceipts(pkg.receipts, expectedHead);
+  const out = verifyReceipts(pkg.receipts, expectedHead);
+  if (pkg.unsealedMetadata && Object.keys(pkg.unsealedMetadata).length) {
+    out.unsealedMetadata = pkg.unsealedMetadata;
+    out.unsealedMetadataWarning =
+      "package metadata (incl. note) is not hashed and not verified";
+  }
+  return out;
 }
 
 if (require.main === module) {

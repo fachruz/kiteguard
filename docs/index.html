@@ -58,8 +58,8 @@
        <a href="https://github.com/fachruz/kiteguard/blob/main/docs/policy.js"><code>docs/policy.js</code></a>;
        the browser extension loads
        <a href="https://github.com/fachruz/kiteguard/blob/main/extension/policy.js"><code>extension/policy.js</code></a>.
-       The two files are byte-identical (policy v1.0.4, frozen null-prototype exports), SHA-256:<br>
-       <code class="hash">442284f42e44708e5c9705713441e016d2ff93b1f81132dd722eb97d479f26b9</code><br>
+       The two files are byte-identical (policy v1.0.5, frozen null-prototype exports), SHA-256:<br>
+       <code class="hash">fadef0f51091ac1c76d31e713baf06463a38502739c14ba09d6933853a03e1fe</code><br>
        <span class="muted">The form below builds a real EIP-1193 request (the same
        shape a website sends a wallet) and that shared policy file decodes and
        decides it. Every verdict names the rule that fired. One disclosed
@@ -165,7 +165,7 @@
     </ol>
     <p class="muted">Honest note: manual install (Load unpacked) for now; Chrome may show a
        developer-mode reminder.</p>
-    <p class="muted">Extension v1.0.7 (policy v1.0.4; legacy send/sendAsync and iframes guarded, policy frozen and captured at load, each request snapshotted once, confirmation in an extension-owned window whose text the background builds from the snapshot itself — after external review rounds found each of those paths open; a MAIN-world wrapper still shares a realm with the page, hence "warns on requests from cooperative sites" until the hostile test passes in real Chrome): a BLOCK
+    <p class="muted">Extension v1.0.8 (policy v1.0.5; legacy send/sendAsync and iframes guarded, policy frozen and captured at load, each request snapshotted once, confirmation in an extension-owned window whose text the background builds from the snapshot itself — after external review rounds found each of those paths open; stated plainly, a malicious page can still bypass a MAIN-world wrapper sharing its JavaScript realm, hence "warns on requests from cooperative sites"; BLOCK covers the specific direct approval/permit formats the policy decodes, including increaseApproval, on-chain DAI permit, and multicall-wrapped blocked calls — other contract calls QUEUE): a BLOCK
        popup's main button still closes without forwarding. Continuing past a
        BLOCK is a deliberate two-step override — "I understand the risk", a
        second warning naming the spender, then "Continue anyway". Every BLOCK,
@@ -187,10 +187,13 @@
   </div>
 
   <footer>
-    <p><b>Honest limits.</b> Checks on this page sign nothing. Until the
-       <a href="./hostile-test.html">hostile-page test</a> passes in real Chrome
-       with MetaMask, the extension is described as <b>warns on requests from
-       cooperative sites</b>, not as protection against malicious ones. No external user has run it yet. Note the extension cannot auto-ALLOW a
+    <p><b>Honest limits.</b> Checks on this page sign nothing. A malicious
+       page can bypass the extension (it shares the page's JavaScript
+       realm; see the <a href="./hostile-test.html">hostile-page test</a>
+       record), so it is described as <b>warns on requests from
+       cooperative sites</b>, not as protection against malicious ones.
+       Real protection against a malicious page needs enforcement at the
+       wallet/account level, outside the page. No external user has run it yet. Note the extension cannot auto-ALLOW a
        transfer or swap today — without a USD value it QUEUEs for the owner —
        so the next proof being sought is QUEUE → owner clicks Continue →
        transaction lands on-chain with a verifiable hash, plus a second

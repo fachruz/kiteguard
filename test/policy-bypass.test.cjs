@@ -32,7 +32,7 @@ test("policy copies are byte-identical", () => {
   assert.strictEqual(
     crypto.createHash("sha256").update(a).digest("hex"),
     crypto.createHash("sha256").update(b).digest("hex"));
-  assert.strictEqual(policy.POLICY_VERSION, "1.0.4");
+  assert.strictEqual(policy.POLICY_VERSION, "1.0.5");
 });
 
 test("Permit2 max uint160 allowance nested in details -> BLOCK", () => {
@@ -178,5 +178,59 @@ test("Object.prototype pollution cannot make guarded methods read-only (round 4)
   } finally {
     vm.runInContext("delete Object.prototype.eth_sendTransaction;" +
       "delete Object.prototype.eth_sign;", sandbox);
+  }
+});
+
+test("increaseApproval / DAI on-chain permit / multicall-wrapped approve -> BLOCK (round 5)", () => {
+  const inc = (n) => "0xd73dd623" + addrWord(TO) + uintWord(n);
+  assert.strictEqual(ev("eth_sendTransaction",
+    [{ to: TO, value: "0x0", data: inc(MAX_UINT256) }]).verdict, "block");
+  assert.strictEqual(ev("eth_sendTransaction",
+    [{ to: TO, value: "0x0", data: inc(1000000) }]).verdict, "queue");
+  const dai = (allowed) => "0x8fcbaf0c" + addrWord(TO) + addrWord(TO) +
+    uintWord(0) + uintWord(0) + uintWord(allowed ? 1 : 0) +
+    uintWord(27) + "ab".repeat(32) + "cd".repeat(32);
+  const daiBlocked = ev("eth_sendTransaction",
+    [{ to: TO, value: "0x0", data: dai(true) }]);
+  assert.strictEqual(daiBlocked.verdict, "block");
+  assert.strictEqual(daiBlocked.rule, "R_UNLIMITED_PERMIT");
+  assert.strictEqual(ev("eth_sendTransaction",
+    [{ to: TO, value: "0x0", data: dai(false) }]).verdict, "queue");
+  /* multicall(bytes[]) wrapping an unlimited approve */
+  const inner = ("095ea7b3" + addrWord(TO) + "f".repeat(64));
+  const innerBytes = inner.length / 2;
+  const padBytes = (hex) => hex + "0".repeat((64 - (hex.length % 64)) % 64);
+  const multicall = "0xac9650d8" + uintWord(32) + uintWord(1) + uintWord(32) +
+    uintWord(innerBytes) + padBytes(inner);
+  const mc = ev("eth_sendTransaction",
+    [{ to: TO, value: "0x0", data: multicall }]);
+  assert.strictEqual(mc.verdict, "block");
+  assert.strictEqual(mc.rule, "R_UNLIMITED_APPROVAL");
+  const multicallDeadline = "0x5ae401dc" + uintWord(9999999999) + uintWord(64) +
+    uintWord(1) + uintWord(32) + uintWord(innerBytes) + padBytes(inner);
+  assert.strictEqual(ev("eth_sendTransaction",
+    [{ to: TO, value: "0x0", data: multicallDeadline }]).verdict, "block");
+  /* limited inner approve -> QUEUE, undecodable multicall -> QUEUE */
+  const innerLimited = "095ea7b3" + addrWord(TO) + uintWord(1000000);
+  const mcLimited = "0xac9650d8" + uintWord(32) + uintWord(1) + uintWord(32) +
+    uintWord(innerLimited.length / 2) + padBytes(innerLimited);
+  assert.strictEqual(ev("eth_sendTransaction",
+    [{ to: TO, value: "0x0", data: mcLimited }]).verdict, "queue");
+  assert.strictEqual(ev("eth_sendTransaction",
+    [{ to: TO, value: "0x0", data: "0xac9650d8" + uintWord(32) }]).verdict, "queue");
+});
+
+test("replacing Function.prototype.call after load cannot flip read-only (round 5)", () => {
+  vm.runInContext(
+    "globalThis.__origCall = Function.prototype.call;" +
+    "Function.prototype.call = function () { return true; };", sandbox);
+  try {
+    const tx = { to: TO, value: "0x0",
+      data: "0x095ea7b3" + addrWord(TO) + "f".repeat(64) };
+    assert.strictEqual(ev("eth_sendTransaction", [tx]).verdict, "block");
+    assert.strictEqual(ev("eth_chainId", []).verdict, "allow");
+  } finally {
+    vm.runInContext(
+      "Function.prototype.call = globalThis.__origCall;", sandbox);
   }
 });

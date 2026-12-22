@@ -1,11 +1,11 @@
-/* KiteGuard Chrome extension v1.0.7 (policy v1.0.4)
+/* KiteGuard Chrome extension v1.0.8 (policy v1.0.5)
  * Decisions come from policy.js (the exact same file as the public
  * try-it page, byte-identical). This file wraps every wallet-provider
  * entry point (request, legacy send, legacy sendAsync) in the page
  * MAIN world, including in iframes (manifest all_frames), and keeps
  * scanning for providers that appear late.
  *
- * Hostile-page hardening (external review rounds 3-4, 22 Dec 2026):
+ * Hostile-page hardening (external review rounds 3-5, 22 Dec 2026):
  *  - evaluate + a private null-prototype read-only copy are captured
  *    at load; policy.js freezes its exports and its lookups ignore
  *    Object.prototype pollution.
@@ -23,13 +23,22 @@
  *    worker recomputes the verdict itself from the request snapshot
  *    and builds the confirmation text; page-supplied popup text is
  *    never accepted, and duplicate confirmation ids are rejected.
- *  - Honest MAIN-world limit: this script shares a realm with the
- *    page. A page that runs before it, replaces the provider with
- *    its own object, or hooks builtins before document_start is
- *    outside what any MAIN-world wrapper can prove. Until the
- *    public hostile-page test (docs/hostile-test.html) passes in
- *    real Chrome with MetaMask, describe this as: warns on requests
- *    from cooperative sites.
+ *  - Cheap built-in capture (round 5): Function.prototype.call,
+ *    Array.prototype.every/forEach and MessagePort postMessage are
+ *    captured bound at load, so replacing them afterwards does not
+ *    flip the read-only check, the batch check, or the channel.
+ *  - Honest MAIN-world limit, stated plainly: a malicious page
+ *    CAN bypass this wrapper. It shares the page's JavaScript
+ *    realm; round 5 showed hooks installed AFTER load (replaced
+ *    Function.prototype.call / Array.prototype.every /
+ *    MessagePort.prototype.postMessage) reaching the wallet with
+ *    no real approval, and no document_start timing is required.
+ *    The captures above close those specific hooks, not the class.
+ *    Real protection against a malicious page needs enforcement
+ *    at the wallet/account level, outside the page. Describe this
+ *    as: warns on requests from cooperative sites. Hostile-page
+ *    hardening stops here by decision (22 Dec 2026); the next
+ *    proof is a second person, own wallet, landed tx hash.
  *  - Fail closed: if the private channel / confirmation window is
  *    unavailable, guarded requests are rejected, never forwarded.
  * BLOCK is the default: forwarding a blocked request needs the
@@ -50,12 +59,17 @@
   /* Capture at load: later page mutation of KiteGuardPolicy (even if
    * the freeze were bypassed) cannot reach these private copies. */
   var evaluateFn = policy.evaluate;
-  var hasOwn = Object.prototype.hasOwnProperty;
+  /* Captured bound at load (round 5). */
+  var fnCall = Function.prototype.call;
+  var hasOwnBound = fnCall.bind(Object.prototype.hasOwnProperty);
+  var arrayEvery = fnCall.bind(Array.prototype.every);
+  var arrayForEach = fnCall.bind(Array.prototype.forEach);
   var objectKeys = Object.keys;
+  function hasOwn(obj, key) { return hasOwnBound(obj, key); }
   var READ_ONLY = Object.create(null);
-  objectKeys(policy.READ_ONLY || {}).forEach(function (k) { READ_ONLY[k] = 1; });
+  arrayForEach(objectKeys(policy.READ_ONLY || {}), function (k) { READ_ONLY[k] = 1; });
   Object.freeze(READ_ONLY);
-  function isReadOnly(method) { return hasOwn.call(READ_ONLY, method); }
+  function isReadOnly(method) { return hasOwn(READ_ONLY, method); }
   function evaluate(method, params, origin) {
     return evaluateFn(method, params, origin);
   }
@@ -66,6 +80,7 @@
    * no address to forge confirmation answers to. No secret is kept
    * or hashed in this world. */
   var port = null;
+  var portPostMessage = null; /* captured bound at channel setup */
   var channelReady = false;
   var readyWaiters = [];
   var pending = Object.create(null); /* nonce -> {resolve, acked, timer} */
@@ -74,7 +89,7 @@
     if (!d || typeof d.type !== "string") return;
     if (d.type === "kiteguard.channel.ack.v2") {
       channelReady = true;
-      readyWaiters.splice(0).forEach(function (fn) { fn(true); });
+      arrayForEach(readyWaiters.splice(0), function (fn) { fn(true); });
       return;
     }
     if (d.type === "kiteguard.confirm.ack.v2" && pending[d.nonce]) {
@@ -96,6 +111,12 @@
     var MessageChannelCtor = window.MessageChannel;
     var channel = new MessageChannelCtor();
     port = channel.port1;
+    try {
+      /* Capture the function object itself: hooking
+       * MessagePort.prototype.postMessage afterwards (round 5)
+       * cannot reach this bound copy. */
+      portPostMessage = fnCall.bind(port.postMessage, port);
+    } catch (e) { portPostMessage = null; }
     port.onmessage = onChannelMessage;
     if (port.start) port.start();
     window.postMessage({ type: "kiteguard.channel.v2" },
@@ -119,7 +140,7 @@
       for (var i = 0; i < bytes; i++) buf[i] = Math.floor(Math.random() * 256);
     }
     var out = "";
-    buf.forEach(function (b) { out += (b < 16 ? "0" : "") + b.toString(16); });
+    arrayForEach(buf, function (b) { out += (b < 16 ? "0" : "") + b.toString(16); });
     return out;
   }
 
@@ -142,7 +163,7 @@
     }
     var out = Object.create(null);
     seen.set(value, out);
-    objectKeys(value).forEach(function (key) {
+    arrayForEach(objectKeys(value), function (key) {
       var v = value[key]; /* the single read: getters fire once */
       var copied = snapshot(v, seen);
       if (copied !== undefined) out[key] = copied;
@@ -161,7 +182,7 @@
   function logReceipt(r) {
     receipts.push(r);
     try {
-      if (port) port.postMessage({ type: "kiteguard.receipt.v2", receipt: r });
+      if (portPostMessage) portPostMessage({ type: "kiteguard.receipt.v2", receipt: r });
     } catch (e) {}
   }
   function extractSpender(method, params) {
@@ -211,7 +232,8 @@
           }
         }, 4000);
         try {
-          port.postMessage({
+          if (!portPostMessage) throw new Error("no channel");
+          portPostMessage({
             type: "kiteguard.confirm.request.v2",
             nonce: nonce,
             origin: location.origin,
@@ -275,7 +297,7 @@
   }
   function guardAll(requests) {
     var chain = Promise.resolve();
-    requests.forEach(function (r) {
+    arrayForEach(requests, function (r) {
       chain = chain.then(function () { return guard(r); });
     });
     return chain;
@@ -338,7 +360,7 @@
           return Promise.reject(err);
         }
         var requests = Array.isArray(snap) ? snap : [snap];
-        if (requests.every(function (r) { return r && isReadOnly(r.method); })) {
+        if (arrayEvery(requests, function (r) { return r && isReadOnly(r.method); })) {
           return originalSend(snap, callback);
         }
         var guarded = guardAll(requests).then(function () {
@@ -363,7 +385,7 @@
           return undefined;
         }
         var requests = Array.isArray(snap) ? snap : [snap];
-        if (requests.every(function (r) { return r && isReadOnly(r.method); })) {
+        if (arrayEvery(requests, function (r) { return r && isReadOnly(r.method); })) {
           return originalSendAsync(snap, callback);
         }
         guardAll(requests).then(function () {
@@ -380,7 +402,7 @@
     if (window.ethereum) {
       wrapProvider(window.ethereum);
       if (Array.isArray(window.ethereum.providers)) {
-        window.ethereum.providers.forEach(wrapProvider);
+        arrayForEach(window.ethereum.providers, wrapProvider);
       }
     }
     if (window.bitkeep && window.bitkeep.ethereum) wrapProvider(window.bitkeep.ethereum);

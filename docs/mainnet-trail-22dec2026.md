@@ -11,8 +11,8 @@ Try it yourself: https://fachruz.github.io/kiteguard/ — the checker on
 that page runs the exact policy code the extension runs
 (`docs/policy.js` and `extension/policy.js` are byte-identical,
 policy v1.0.1 at the time of this trail; the current policy is
-v1.0.4, SHA-256
-`442284f42e44708e5c9705713441e016d2ff93b1f81132dd722eb97d479f26b9`).
+v1.0.5, SHA-256
+`fadef0f51091ac1c76d31e713baf06463a38502739c14ba09d6933853a03e1fe`).
 
 ## Chronology
 

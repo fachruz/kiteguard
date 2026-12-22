@@ -153,3 +153,31 @@ test("unknown top-level fields and duplicate JSON keys rejected (round 4)", () =
   assert.match(verifyPackageText(dupTop, HEAD).rule,
     /duplicate-json-key:receipts/);
 });
+
+test("__proto__ rejected at any level; note is unsealed metadata (round 5)", () => {
+  const { verifyPackageText } = require("../graphs/audit-v2-seal.cjs");
+  const flat = RECEIPTS.map((r) => ({
+    verdict: r.data.verdict, action: r.data.action, override: r.data.override,
+    rule: r.rule, policyVersion: r.data.policyVersion, timestamp: r.ts,
+    origin: r.data.origin, spender: r.data.spender, method: r.data.method,
+  }));
+  const receiptsJson = JSON.stringify(flat);
+  const topProto = '{"__proto__":{"txHash":"0x' + "4".repeat(64) +
+    '"},"receipts":' + receiptsJson + "}";
+  const topOut = verifyPackageText(topProto, HEAD);
+  assert.strictEqual(topOut.verdict, "TAMPERED");
+  assert.match(topOut.rule, /unknown-package-field:__proto__/);
+  const receiptProto = '{"receipts":[' +
+    JSON.stringify(flat[0]).slice(0, -1) +
+    ',"__proto__":{"txHash":"0x' + "5".repeat(64) + '"}},' +
+    flat.slice(1).map((r) => JSON.stringify(r)).join(",") + "]}";
+  assert.strictEqual(verifyPackageText(receiptProto, HEAD).verdict, "TAMPERED",
+    "__proto__ inside a receipt must not ride along");
+  /* Editing note keeps INTACT but is labelled unsealed. */
+  const noted = JSON.stringify({ kind: "kiteguard.receipt-seal-package",
+    version: 1, note: "Swap confirmed on Base", receipts: flat });
+  const notedOut = verifyPackageText(noted, HEAD);
+  assert.strictEqual(notedOut.verdict, "INTACT");
+  assert.strictEqual(notedOut.unsealedMetadata.note, "Swap confirmed on Base");
+  assert.match(notedOut.unsealedMetadataWarning, /not hashed/);
+});

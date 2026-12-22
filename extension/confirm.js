@@ -1,4 +1,4 @@
-/* KiteGuard confirmation window (extension page) v1.0.7.
+/* KiteGuard confirmation window (extension page) v1.0.8.
  * The owner answers QUEUE/BLOCK here. The text shown was built by
  * the background worker from the request snapshot itself, never
  * supplied by the page. BLOCK override stays two-step: "I

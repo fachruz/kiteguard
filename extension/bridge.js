@@ -1,4 +1,4 @@
-/* KiteGuard bridge content script (ISOLATED world) v1.0.7.
+/* KiteGuard bridge content script (ISOLATED world) v1.0.8.
  * injected.js runs in the page MAIN world and cannot reach chrome.*.
  * At document_start it hands this bridge one end of a private
  * MessageChannel, exactly once. After that, confirmation requests,

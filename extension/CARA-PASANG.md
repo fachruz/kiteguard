@@ -8,7 +8,7 @@ yang dijalankan halaman try-it publik.
 Ini versi paling simpel: pasang sekali, sesudah itu tidak ada tempel-tempel URI,
 tidak ada Project ID, tidak ada halaman perantara.
 
-1. Ekstrak file `kiteguard-extension-v1.0.7.zip` jadi folder `kiteguard-extension`.
+1. Ekstrak file `kiteguard-extension-v1.0.8.zip` jadi folder `kiteguard-extension`.
 2. Di Chrome PC buka `chrome://extensions`.
 3. Nyalakan **Developer mode** (saklar kanan atas).
 4. Klik **Load unpacked**, pilih folder `kiteguard-extension`.
@@ -20,11 +20,17 @@ Tidak ada langkah tambahan. Setiap situs meminta transaksi atau tanda tangan:
 
 - Konfirmasi muncul di **jendela milik ekstensi** (bukan di halaman situs),
   dengan teks yang dibangun background dari permintaan itu sendiri.
-  Menutup jendela itu = menolak. Jujur soal batas: pembungkus di dunia
-  halaman berbagi realm dengan situs, jadi sampai tes hostile lolos di
-  Chrome asli, deskripsinya: memperingatkan request dari situs kooperatif.
-- **BLOCK** (merah) — approval unlimited, setApprovalForAll, permit unlimited,
-  tanda tangan buta `eth_sign`: bawaan-nya ditolak KiteGuard, **tidak diteruskan
+  Menutup jendela itu = menolak. Jujur soal batas: situs jahat BISA
+  melewati pembungkus ini karena berbagi realm JavaScript dengan halaman;
+  deskripsinya: memperingatkan request dari situs kooperatif. Perlindungan
+  nyata melawan situs jahat butuh penegakan di level wallet/akun, di luar
+  halaman.
+- **BLOCK** (merah) — hanya format approval/permit langsung tertentu yang
+  didekode policy: approval/increaseAllowance/increaseApproval unlimited,
+  Permit2 dan permit typed jumlah maksimum, permit DAI `allowed:true`
+  (typed dan on-chain), permit EIP-2612 unlimited, setApprovalForAll,
+  panggilan terblokir yang dibungkus wallet_sendCalls/multicall, tanda
+  tangan buta `eth_sign`: bawaan-nya ditolak KiteGuard, **tidak diteruskan
   ke wallet**. Tombol utama **Close — do not forward**. Kalau kamu memang sadar
   dan tetap mau lanjut (mis. DEX tepercaya meminta approval unlimited), ada
   jalan dua langkah di jendela ekstensi: klik tautan kecil **I understand the
@@ -56,9 +62,10 @@ dimigrasi; dibiarkan di tempatnya.
 - Menjaga provider yang dipakai situs (window.ethereum / EIP-6963 / Bitget),
   termasuk di dalam iframe. Situs yang memakai jalur wallet lain (mis.
   WalletConnect QR dari HP) tidak melewati ekstensi ini.
-- Sampai halaman tes hostile (`docs/hostile-test.html` di repo) lolos di
-  Chrome sungguhan dengan MetaMask, deskripsi jujurnya: **memperingatkan
-  permintaan dari situs kooperatif**, belum terbukti melawan situs jahat.
+- Situs jahat bisa melewati ekstensi ini (berbagi realm JavaScript dengan
+  halaman; halaman tes hostile `docs/hostile-test.html` mencatat
+  serangannya). Deskripsi jujurnya: **memperingatkan permintaan dari situs
+  kooperatif**, bukan perlindungan melawan situs jahat.
 - Ekstensi tidak memegang kunci, tidak bisa mengirim dana, dan tidak mengubah
   transaksi — hanya meneruskan atau menolak permintaan situs.
 - Belum ada cap USD di versi ini: semua transaksi QUEUE (kamu yang memutuskan),
