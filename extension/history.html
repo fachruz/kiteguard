@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>KiteGuard — Receipt history</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:16px;min-width:340px;max-width:760px;color:#14161f;background:#fff}
+h1{font-size:18px;margin:0 0 4px}.sub{font-size:13px;color:#4b5563;margin:0 0 14px;line-height:1.5}
+.row{display:flex;gap:10px;margin:0 0 14px}
+button{border:0;border-radius:10px;padding:9px 14px;font-weight:700;cursor:pointer;background:#1f2937;color:#fff}
+button.danger{background:#c81e1e}
+.entry{border:1px solid #e5e7eb;border-radius:12px;padding:12px;margin:0 0 10px;font-size:13px;line-height:1.55;word-break:break-all}
+.verdict{font-weight:800}.BLOCK{color:#c81e1e}.QUEUE{color:#b45309}
+.empty{color:#6b7280;font-size:14px}
+</style></head><body>
+<h1>🛡 KiteGuard — Receipt history</h1>
+<p class="sub">Every BLOCK, override, and QUEUE decision this extension recorded, newest first.
+Stored only in this browser (<code>chrome.storage.local</code>). Nothing is sent to any server.</p>
+<div class="row">
+<button id="export" type="button">Export JSON</button>
+<button id="clear" type="button" class="danger">Clear history</button>
+</div>
+<div id="list"><p class="empty">Loading…</p></div>
+<script src="history.js"></script>
+</body></html>

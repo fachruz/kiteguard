@@ -137,10 +137,13 @@
        The extension is for anyone who wants to verify interception locally: it
        applies the same <code>policy.js</code> to requests from websites before
        the wallet prompt opens.</p>
-    <p class="muted"><b>What it can do, stated plainly:</b> the manifest has no
-       <code>permissions</code> field, but that does <b>not</b> mean no access.
-       It registers one content script matching <code>http://*/*</code> and
-       <code>https://*/*</code> in the page's MAIN world at document_start —
+    <p class="muted"><b>What it can do, stated plainly:</b> the manifest's only
+       permission is <code>storage</code> (for the receipt history below), but
+       that does <b>not</b> mean no access.
+       It registers content scripts matching <code>http://*/*</code> and
+       <code>https://*/*</code> at document_start — one in the page's MAIN world
+       that wraps the wallet provider, and one isolated bridge that forwards
+       receipt records to the extension's background worker —
        that broad scope is exactly what lets it wrap the wallet provider on
        any site and show its popup before the wallet prompt. In other words
        it can see and hold wallet requests on every site you visit with that
@@ -148,7 +151,8 @@
        It holds no keys, cannot send funds by itself, and makes no network
        calls. Source:
        <a href="https://github.com/fachruz/kiteguard/tree/main/extension">github.com/fachruz/kiteguard/tree/main/extension</a>
-       (<code>policy.js</code>, <code>injected.js</code>, <code>manifest.json</code> — read them first).</p>
+       (<code>policy.js</code>, <code>injected.js</code>, <code>bridge.js</code>,
+       <code>background.js</code>, <code>history.html</code>, <code>manifest.json</code> — read them first).</p>
     <p class="muted"><b>If you test it:</b> use a throwaway browser profile with an
        empty/test wallet, never your main wallet. If your wallet or browser warns
        about this site or the extension, stop — do not click through warnings on
@@ -161,11 +165,15 @@
     </ol>
     <p class="muted">Honest note: manual install (Load unpacked) for now; Chrome may show a
        developer-mode reminder.</p>
-    <p class="muted">Extension v1.0.2 (policy v1.0.1, verdicts unchanged): a BLOCK
+    <p class="muted">Extension v1.0.3 (policy v1.0.1, verdicts unchanged): a BLOCK
        popup's main button still closes without forwarding. Continuing past a
        BLOCK is a deliberate two-step override — "I understand the risk", a
-       second warning naming the spender, then "Continue anyway" — and each
-       override is recorded in a local receipt log. Nothing is sent to a server.</p>
+       second warning naming the spender, then "Continue anyway". Every BLOCK,
+       override, and QUEUE decision is recorded as a receipt in
+       <code>chrome.storage.local</code> (the manifest's only permission,
+       <code>storage</code>), viewable newest-first on the extension's history
+       page (toolbar icon or options page), with JSON export and clear.
+       Nothing is sent to a server.</p>
   </div>
 
   <footer>

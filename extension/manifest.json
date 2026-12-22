@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "KiteGuard \u2014 Wallet Guard",
-  "version": "1.0.2",
-  "description": "KiteGuard review popup before a transaction/signature request reaches MetaMask/Bitget. Policy v1.0.1; BLOCK override is a deliberate two-step action recorded locally. Holds no keys, sends no funds.",
+  "version": "1.0.3",
+  "description": "KiteGuard review popup before a transaction/signature request reaches MetaMask/Bitget. Policy v1.0.1; BLOCK override is a deliberate two-step action. Receipts are stored only in this browser. Holds no keys, sends no funds.",
   "content_scripts": [
     {
       "matches": [
@@ -16,9 +16,32 @@
       "run_at": "document_start",
       "all_frames": false,
       "world": "MAIN"
+    },
+    {
+      "matches": [
+        "http://*/*",
+        "https://*/*"
+      ],
+      "js": [
+        "bridge.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false,
+      "world": "ISOLATED"
     }
   ],
   "action": {
-    "default_title": "KiteGuard active on this page"
+    "default_title": "KiteGuard \u2014 receipt history",
+    "default_popup": "history.html"
+  },
+  "permissions": [
+    "storage"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "options_ui": {
+    "page": "history.html",
+    "open_in_tab": true
   }
 }

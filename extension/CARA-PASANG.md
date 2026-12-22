@@ -8,7 +8,7 @@ yang dijalankan halaman try-it publik.
 Ini versi paling simpel: pasang sekali, sesudah itu tidak ada tempel-tempel URI,
 tidak ada Project ID, tidak ada halaman perantara.
 
-1. Ekstrak file `kiteguard-extension-v1.0.2.zip` jadi folder `kiteguard-extension`.
+1. Ekstrak file `kiteguard-extension-v1.0.3.zip` jadi folder `kiteguard-extension`.
 2. Di Chrome PC buka `chrome://extensions`.
 3. Nyalakan **Developer mode** (saklar kanan atas).
 4. Klik **Load unpacked**, pilih folder `kiteguard-extension`.
@@ -26,12 +26,23 @@ Tidak ada langkah tambahan. Setiap situs meminta transaksi atau tanda tangan:
   peringatan kedua (spender siapa, apa yang bisa dikuras, saran approval
   terbatas), baru tombol **Continue anyway** muncul. Klik itu meneruskan
   permintaan asli ke MetaMask, yang tetap penandatangan terakhir. Setiap
-  override tercatat di log receipt lokal (verdict, rule, waktu, situs,
-  spender), tidak dikirim ke server mana pun.
+  override tercatat sebagai receipt (lihat Riwayat receipt di bawah).
 - **QUEUE** (kuning) — transaksi/tanda tangan lain: popup KiteGuard muncul dulu
   dengan alasannya. Klik **Continue to wallet** kalau memang kamu yang memulai,
   baru popup MetaMask/Bitget muncul. Klik **Reject** kalau bukan kamu.
 - Metode baca (cek saldo, jaringan) lewat langsung tanpa popup.
+
+## Riwayat receipt (v1.0.3)
+
+Setiap keputusan BLOCK, override, dan QUEUE (Continue/Reject) tercatat sebagai
+receipt terpusat di `chrome.storage.local` — bukan lagi di penyimpanan tiap
+situs. Klik ikon KiteGuard di toolbar (atau halaman options ekstensi) untuk
+melihatnya, terbaru dulu: verdict, rule, versi policy, waktu, situs,
+spender/tujuan, override ya/tidak. Ada tombol **Export JSON** dan
+**Clear history** (dengan konfirmasi). Receipt tidak dikirim ke server mana
+pun. Izin manifest satu-satunya adalah `storage`, untuk riwayat ini.
+Receipt lama versi 1.0.2 yang tersimpan di localStorage tiap situs tidak
+dimigrasi; dibiarkan di tempatnya.
 
 ## Jujur soal batas prototype ini
 

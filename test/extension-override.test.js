@@ -35,6 +35,8 @@ function setup() {
   };
   sandbox.window = sandbox;
   sandbox.addEventListener = () => {};
+  sandbox.posted = [];
+  sandbox.postMessage = (msg, origin) => { sandbox.posted.push({ msg, origin }); };
   vm.createContext(sandbox);
   vm.runInContext(fs.readFileSync(path.join(root, "extension/policy.js"), "utf8"), sandbox);
   const calls = [];
@@ -80,13 +82,17 @@ const byText = (els, t) => els.find((e) => e.textContent === t);
     byText(els, "Close — do not forward").onclick();
     await assert.rejects(p, (e) => e.code === 4001);
     assert.strictEqual(calls.length, 0, "blocked request not forwarded");
-    assert.strictEqual(sandbox.__kiteguardReceipts.length, 0, "no receipt without override");
-    ok("BLOCK close: not forwarded, no receipt");
+    assert.strictEqual(sandbox.__kiteguardReceipts.length, 1, "BLOCK close still records a receipt");
+    assert.strictEqual(sandbox.__kiteguardReceipts[0].action, "blocked");
+    assert.strictEqual(sandbox.__kiteguardReceipts[0].override, false);
+    assert.strictEqual(sandbox.posted.length, 1, "receipt posted to bridge");
+    assert.strictEqual(sandbox.posted[0].msg.type, "kiteguard.receipt.v1");
+    ok("BLOCK close: not forwarded, receipt recorded");
   }
 
   // 2. Two-step override forwards the exact original request + logs receipt.
   {
-    const { sandbox, body, calls, store } = setup();
+    const { sandbox, body, calls } = setup();
     const args = unlimitedApprove();
     const p = sandbox.ethereum.request(args);
     await tick();
@@ -108,8 +114,10 @@ const byText = (els, t) => els.find((e) => e.textContent === t);
     assert.strictEqual(r.origin, "https://pancakeswap.finance");
     assert.strictEqual(r.spender.toLowerCase(), SPENDER.toLowerCase());
     assert(r.timestamp && !isNaN(Date.parse(r.timestamp)));
-    assert(JSON.parse(store["kiteguard.receipts.v1"]).length === 1, "receipt persisted locally");
-    ok("two-step override: exact request forwarded, receipt logged locally");
+    assert.strictEqual(r.action, "override");
+    assert.strictEqual(sandbox.posted.length, 1, "override receipt posted to bridge");
+    assert.strictEqual(sandbox.posted[0].msg.receipt, r);
+    ok("two-step override: exact request forwarded, receipt posted to bridge");
   }
 
   // 3. QUEUE unchanged: Continue forwards, Reject does not.
@@ -131,7 +139,10 @@ const byText = (els, t) => els.find((e) => e.textContent === t);
     byText(popupButtons(body), "Reject").onclick();
     await assert.rejects(p2, (e) => e.code === 4001);
     assert.strictEqual(calls.length, 1, "rejected QUEUE not forwarded");
-    assert.strictEqual(sandbox.__kiteguardReceipts.length, 0);
+    assert.strictEqual(sandbox.__kiteguardReceipts.length, 2, "QUEUE continue+reject both recorded");
+    assert.strictEqual(sandbox.__kiteguardReceipts[0].action, "continue");
+    assert.strictEqual(sandbox.__kiteguardReceipts[1].action, "reject");
+    assert.strictEqual(sandbox.posted.length, 2);
     ok("QUEUE continue/reject unchanged");
   }
 
@@ -142,6 +153,7 @@ const byText = (els, t) => els.find((e) => e.textContent === t);
     assert.strictEqual(await sandbox.ethereum.request({ method: "eth_blockNumber", params: [] }), "forwarded");
     assert.strictEqual(calls.length, 1);
     assert.strictEqual(body.children.length, before, "no popup for read-only");
+    assert.strictEqual(sandbox.__kiteguardReceipts.length, 0, "no receipt for read-only ALLOW");
     ok("ALLOW read-only unchanged");
   }
 

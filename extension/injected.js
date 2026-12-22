@@ -1,11 +1,13 @@
-/* KiteGuard Chrome extension v1.0.2 (policy v1.0.1, unchanged verdicts)
+/* KiteGuard Chrome extension v1.0.3 (policy v1.0.1, unchanged verdicts)
  * Decisions come from policy.js (the exact same file as the public
  * try-it page, byte-identical). This file only wraps the wallet
  * provider, shows the QUEUE/BLOCK popup, and forwards or rejects.
  * BLOCK is the default: forwarding a blocked request needs a deliberate
  * two-step override ("I understand the risk" -> second warning ->
- * "Continue anyway"), and every override is recorded in a local receipt
- * log. Nothing is sent to any server.
+ * "Continue anyway"). Every BLOCK, override, and QUEUE decision is
+ * recorded as a receipt in chrome.storage.local via the bridge +
+ * background worker, viewable on the extension history page.
+ * Nothing is sent to any server.
  * No keys, and the extension itself never sends funds.
  */
 (function () {
@@ -20,14 +22,16 @@
   }
   window.__kiteguardEvaluate = evaluate;
 
-  /* Local override receipts: in-memory + localStorage on this origin.
-   * Never sent anywhere. */
+  /* Receipts: kept in memory here and posted to the ISOLATED-world
+   * bridge, which forwards them to the background worker for central
+   * storage in chrome.storage.local. Old per-origin localStorage
+   * receipts (v1.0.2) are left where they are, not migrated.
+   * Never sent to any server. */
   var receipts = [];
-  try { receipts = JSON.parse(localStorage.getItem("kiteguard.receipts.v1") || "[]"); } catch (e) { receipts = []; }
   window.__kiteguardReceipts = receipts;
   function logReceipt(r) {
     receipts.push(r);
-    try { localStorage.setItem("kiteguard.receipts.v1", JSON.stringify(receipts)); } catch (e) {}
+    try { window.postMessage({ type: "kiteguard.receipt.v1", receipt: r }, location.origin); } catch (e) {}
   }
   function extractSpender(method, params) {
     try {
@@ -100,8 +104,9 @@
           "and MetaMask is the final signer. An approval with no limit lets that spender take " +
           "the approved token from your wallet at any time, in any amount, until you revoke it. " +
           "Safer path: close this, and in the site choose a limited approval for only the amount " +
-          "this transaction needs. Continuing records an override receipt locally (verdict, rule, " +
-          "time, site, spender) — it is not sent to any server.";
+          "this transaction needs. Continuing records an override receipt in this browser " +
+          "(verdict, rule, time, site, spender), viewable on the KiteGuard history page — " +
+          "it is not sent to any server.";
         warn.appendChild(wt);
         var wrow = document.createElement("div");
         wrow.style.cssText = "display:flex;gap:10px;justify-content:flex-end;margin-top:10px";
@@ -140,13 +145,16 @@
       if (decision.verdict === "allow") return original(args);
       var spender = extractSpender(method, args.params);
       return askUser(decision, spender).then(function (answer) {
-        if (answer && answer.override) {
-          logReceipt({
-            verdict: "BLOCK", rule: decision.rule, override: true,
-            timestamp: new Date().toISOString(), origin: location.origin,
-            spender: spender, method: method, policyVersion: decision.policyVersion
-          });
-        }
+        var isBlock = decision.verdict === "block";
+        logReceipt({
+          verdict: isBlock ? "BLOCK" : "QUEUE",
+          action: answer && answer.override ? "override"
+            : answer && answer.proceed ? "continue"
+            : isBlock ? "blocked" : "reject",
+          rule: decision.rule, override: !!(answer && answer.override),
+          timestamp: new Date().toISOString(), origin: location.origin,
+          spender: spender, method: method, policyVersion: decision.policyVersion
+        });
         if (!answer || !answer.proceed) {
           var err = new Error("KiteGuard " + decision.verdict.toUpperCase() + ": " + decision.reason);
           err.code = 4001;
