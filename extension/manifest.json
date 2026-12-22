@@ -1,12 +1,12 @@
 {
   "manifest_version": 3,
   "name": "KiteGuard — Satpam Wallet (Prototype)",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Popup pemeriksaan KiteGuard sebelum transaksi/tanda tangan diteruskan ke MetaMask/Bitget. Prototype: tidak memegang kunci, tidak mengirim dana.",
   "content_scripts": [
     {
       "matches": ["http://*/*", "https://*/*"],
-      "js": ["injected.js"],
+      "js": ["policy.js", "injected.js"],
       "run_at": "document_start",
       "all_frames": false,
       "world": "MAIN"

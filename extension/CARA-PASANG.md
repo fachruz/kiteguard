@@ -1,5 +1,10 @@
 # KiteGuard Ekstensi Chrome — cara pasang (sekali saja, ±1 menit)
 
+Opsional — untuk uji lokal saja, penilaian proyek tidak mewajibkan memasang ini.
+Kalau menguji, pakai profil browser sekali pakai dengan wallet kosong/uji.
+Keputusan diambil `policy.js`, file yang sama persis (byte-identical) dengan
+yang dijalankan halaman try-it publik.
+
 Ini versi paling simpel: pasang sekali, sesudah itu tidak ada tempel-tempel URI,
 tidak ada Project ID, tidak ada halaman perantara.
 

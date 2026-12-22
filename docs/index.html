@@ -34,25 +34,39 @@
       overflow-x:auto;font-size:12.5px;margin:14px 0 0;white-space:pre-wrap;word-break:break-word}
   .muted{color:var(--muted);font-size:14px}
   a{color:var(--accent)}
-  ol{margin:8px 0;padding-left:22px}
+  ol,ul{margin:8px 0;padding-left:22px}
   footer{margin-top:34px;border-top:1px solid var(--line);padding-top:18px;color:var(--muted);font-size:14px}
   .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 8px;padding:0;list-style:none}
   .chips li{border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:13px;color:var(--muted)}
   .chips b{color:var(--text)}
+  .hash{font-size:12px;word-break:break-all}
 </style>
 </head>
 <body>
 <main>
 
   <h1>KiteGuard — payment request checker</h1>
-  <p class="sub">Open-source project: <a href="https://github.com/fachruz/kiteguard">github.com/fachruz/kiteguard</a>. This demonstration page is read-only. It does not request a signature and does not move funds; connecting a wallet is optional and only shows the public address and network.</p>
+  <p class="sub">Open-source project: <a href="https://github.com/fachruz/kiteguard">github.com/fachruz/kiteguard</a>.
+     <b>This page asks for no wallet.</b> There is no connect button, no signature
+     request, and no funds move here. Wallet-connect was removed on 22 Dec 2026
+     after MetaMask flagged this new domain; rather than ask anyone to click
+     through a warning, the checker now stands on its own.</p>
   <p class="sub">Deterministic rules return <b>ALLOW</b>, <b>QUEUE</b> (wait for the owner),
-     or <b>BLOCK</b>. Code decides; a model only explains. This page runs the same
-     checks as the KiteGuard browser extension, on a request you enter yourself.
-     Nothing is signed and no funds move here.</p>
-  <p class="sub">KiteGuard memeriksa permintaan pembayaran sebelum wallet menandatangani.
-     Halaman ini menjalankan pemeriksaan yang sama seperti ekstensinya, pada permintaan
-     yang kamu masukkan sendiri. Tidak ada tanda tangan, tidak ada dana bergerak.</p>
+     or <b>BLOCK</b>. Code decides; a model only explains.</p>
+  <div class="card">
+    <p style="margin:0"><b>Same code, not a copy.</b> This page loads
+       <a href="https://github.com/fachruz/kiteguard/blob/main/docs/policy.js"><code>docs/policy.js</code></a>;
+       the browser extension loads
+       <a href="https://github.com/fachruz/kiteguard/blob/main/extension/policy.js"><code>extension/policy.js</code></a>.
+       The two files are byte-identical (policy v1.0.0), SHA-256:<br>
+       <code class="hash">5d51f24c66642174139fb9b164d9702e0307e4e5406e33d2a5d0727d685c14f9</code><br>
+       <span class="muted">The form below builds a real EIP-1193 request (the same
+       shape a website sends a wallet) and that shared policy file decodes and
+       decides it. Every verdict names the rule that fired. One disclosed
+       difference of input, not code: here you type the USD value and cap; the
+       extension does not know a transaction's USD value yet, so on a real site
+       a transfer QUEUEs for the owner instead of auto-ALLOW.</span></p>
+  </div>
 
   <ul class="chips">
     <li><b>2</b> SERV Graphs live on OpenServ</li>
@@ -61,18 +75,18 @@
     <li><b>QUEUE</b> before MetaMask on a real 0.1 USDC swap</li>
   </ul>
 
-
-
-
   <h2>1. Check a request — no wallet needed</h2>
   <div class="card">
-    <p class="muted" style="margin-top:0">This checker works fully without connecting a wallet. Type the request a site is asking your wallet for, or start from an example and edit it:</p>
+    <p class="muted" style="margin-top:0">One click shows each outcome; the form stays editable:</p>
     <div>
-      <button class="preset" type="button" data-preset="transfer">Small transfer</button>
-      <button class="preset" type="button" data-preset="approve">Limited token approval</button>
-      <button class="preset" type="button" data-preset="unlimited">Approval without a limit</button>
+      <button class="preset" type="button" data-preset="allow">▶ ALLOW — small transfer</button>
+      <button class="preset" type="button" data-preset="queue">▶ QUEUE — limited approval</button>
+      <button class="preset" type="button" data-preset="block">▶ BLOCK — approval without a limit</button>
+    </div>
+    <div>
       <button class="preset" type="button" data-preset="allnft">setApprovalForAll</button>
       <button class="preset" type="button" data-preset="ethsign">eth_sign request</button>
+      <button class="preset" type="button" data-preset="overcap">Transfer over cap</button>
     </div>
 
     <label for="f-type">Request type</label>
@@ -110,32 +124,39 @@
     <p class="verdict" id="r-verdict">—</p>
     <p class="rule" id="r-rule"></p>
     <p class="muted" id="r-reason"></p>
-    <pre id="r-receipt"></pre>
+    <h3 style="margin:16px 0 0;font-size:15px">Verification trace — replayable</h3>
+    <pre id="r-trace"></pre>
+    <p style="margin:12px 0 0"><button class="ghost" id="btn-replay" type="button">Replay this exact request</button>
+       <span class="muted" id="r-replay"></span></p>
   </div>
 
-  <h2>2. Browser extension</h2>
+  <h2>2. Advanced / local test: browser extension (optional)</h2>
   <div class="card">
-    <p style="margin-top:0">This page checks values entered in the form. The extension applies the same
-       policy rules to requests from websites before the wallet prompt opens. Requests
-       outside the configured policy receive a BLOCK verdict; other requests wait for
-       the owner to continue or cancel.</p>
+    <p style="margin-top:0"><b>Optional. Scoring this project does not require installing
+       anything</b> — the checker above and the source code are the judging path.
+       The extension is for anyone who wants to verify interception locally: it
+       applies the same <code>policy.js</code> to requests from websites before
+       the wallet prompt opens.</p>
+    <p class="muted"><b>What it can do, stated plainly:</b> the manifest requests
+       <b>no permissions</b> (<code>permissions</code> field is absent). It registers
+       one content script matching <code>http://*/*</code> and <code>https://*/*</code>
+       in the page's MAIN world at document_start, so it can wrap the wallet
+       provider and show its popup before the wallet. It holds no keys, cannot
+       send funds, and makes no network calls. Source:
+       <a href="https://github.com/fachruz/kiteguard/tree/main/extension">github.com/fachruz/kiteguard/tree/main/extension</a>
+       (<code>policy.js</code>, <code>injected.js</code>, <code>manifest.json</code> — read them first).</p>
+    <p class="muted"><b>If you test it:</b> use a throwaway browser profile with an
+       empty/test wallet, never your main wallet. If your wallet or browser warns
+       about this site or the extension, stop — do not click through warnings on
+       our behalf.</p>
     <ol>
-      <li>Download the extension source:
-          <a href="https://github.com/fachruz/kiteguard/tree/main/extension">github.com/fachruz/kiteguard/tree/main/extension</a>
-          (Code → Download ZIP, extract the <code>extension</code> folder).</li>
-      <li>Open <code>chrome://extensions</code>, turn on <b>Developer mode</b>,
-          click <b>Load unpacked</b>, choose the <code>extension</code> folder.</li>
+      <li>Download the extension source (Code → Download ZIP, extract the <code>extension</code> folder).</li>
+      <li>Open <code>chrome://extensions</code> in the throwaway profile, turn on
+          <b>Developer mode</b>, click <b>Load unpacked</b>, choose the <code>extension</code> folder.</li>
       <li>Open a website that uses a wallet. The KiteGuard review appears before the wallet prompt.</li>
     </ol>
     <p class="muted">Honest note: manual install (Load unpacked) for now; Chrome may show a
-       developer-mode reminder. The extension holds no keys and cannot send funds.</p>
-  </div>
-
-  <h2>3. Optional: connect your wallet (read-only)</h2>
-  <div class="card">
-    <p class="muted" style="margin-top:0">Optional. Shows the public address and network for context. No signature is requested on this page, and the checker above also works without connecting.</p>
-    <button class="primary" id="btn-connect" type="button">Connect wallet</button>
-    <p class="muted" id="wallet-status">No wallet connected. The checker above works without one.</p>
+       developer-mode reminder.</p>
   </div>
 
   <footer>
@@ -150,313 +171,130 @@
   </footer>
 
 </main>
+<script src="policy.js"></script>
 <script>
 (function () {
   "use strict";
+  var policy = window.KiteGuardPolicy;
+  function $(id) { return document.getElementById(id); }
+  var EXAMPLE_TO = "0x1111111111111111111111111111111111111111";
+  var EXAMPLE_ORIGIN = "https://example-dex.xyz";
 
-  /* Same rule order as the extension (extension/injected.js), plus the
-     per-transaction USD cap from the policy engine. BLOCK > QUEUE > ALLOW. */
-  function checkRequest(req) {
-    var cap = (req.capUsd != null && req.capUsd > 0) ? req.capUsd : null;
-    var amt = (req.amountUsd != null && req.amountUsd >= 0) ? req.amountUsd : null;
+  function pad64(hex) { return hex.replace(/^0x/, "").padStart(64, "0"); }
+  function addrWord(a) { return pad64(String(a || EXAMPLE_TO).toLowerCase()); }
+  function uintWord(n) { return BigInt(n).toString(16).padStart(64, "0"); }
+  var MAX_UINT = (2n ** 256n - 1n).toString();
 
-    if (req.type === "eth-sign") {
-      return { verdict: "BLOCK", rule: "R_HASH_SIGN",
-        reason: "eth_sign signs a hash without readable request details, so the policy returns BLOCK." };
+  /* Build the real EIP-1193 request a website would send, from the form. */
+  function buildRequest(form) {
+    var to = form.to || EXAMPLE_TO;
+    var units = form.amountUsd != null ? Math.round(form.amountUsd * 1000000) : 0;
+    switch (form.type) {
+      case "approve":
+        return { method: "eth_sendTransaction", params: [{ to: to, value: "0x0",
+          data: "0x095ea7b3" + addrWord(to) + uintWord(units) }] };
+      case "unlimited":
+        return { method: "eth_sendTransaction", params: [{ to: to, value: "0x0",
+          data: "0x095ea7b3" + addrWord(to) + uintWord(MAX_UINT) }] };
+      case "setapprovalforall":
+        return { method: "eth_sendTransaction", params: [{ to: to, value: "0x0",
+          data: "0xa22cb465" + addrWord(to) + uintWord(1) }] };
+      case "permit":
+      case "permit-unlimited":
+        return { method: "eth_signTypedData_v4", params: [EXAMPLE_TO, JSON.stringify({
+          types: { Permit: [{ name: "spender", type: "address" }, { name: "value", type: "uint256" }] },
+          primaryType: "Permit",
+          message: { spender: to,
+                     value: form.type === "permit-unlimited" ? MAX_UINT : String(units) } })] };
+      case "eth-sign":
+        return { method: "eth_sign", params: [EXAMPLE_TO,
+          "0x" + "ab".repeat(32)] };
+      case "personal-sign": {
+        var msg = "Sign in to " + (form.origin || EXAMPLE_ORIGIN);
+        var hex = "0x" + Array.from(new TextEncoder().encode(msg))
+          .map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
+        return { method: "personal_sign", params: [hex, EXAMPLE_TO] };
+      }
+      default: /* transfer */
+        return { method: "eth_sendTransaction", params: [{ to: to, value: "0x0", data: "0x" }] };
     }
-    if (req.type === "unlimited" || req.type === "permit-unlimited") {
-      return { verdict: "BLOCK", rule: "R_UNLIMITED_APPROVAL",
-        reason: "This approval has no amount limit, so it is outside the configured policy." };
-    }
-    if (req.type === "setapprovalforall") {
-      return { verdict: "BLOCK", rule: "R_SET_APPROVAL_FOR_ALL",
-        reason: "setApprovalForAll hands the operator power over every NFT/token in this collection. Blocked before the wallet." };
-    }
-    if (cap != null && amt != null && amt > cap &&
-        (req.type === "transfer" || req.type === "approve" || req.type === "permit")) {
-      return { verdict: "BLOCK", rule: "R_PER_TX_CAP",
-        reason: "Amount $" + amt + " exceeds your per-transaction cap of $" + cap + ". Raise the cap yourself if this payment is really yours." };
-    }
-    if (req.type === "approve" || req.type === "permit") {
-      return { verdict: "QUEUE", rule: "R_APPROVAL_REVIEW",
-        reason: "Limited approval" + (amt != null ? " of $" + amt : "") +
-          (cap != null ? " within your $" + cap + " cap" : "") +
-          ". Approvals always wait for the owner: continue only if this is the DEX/contract you meant." };
-    }
-    if (req.type === "personal-sign") {
-      return { verdict: "QUEUE", rule: "R_SIGN_REVIEW",
-        reason: "Message signature. Read it first; do not continue if it mentions approve/permit/transfer you do not recognise." };
-    }
-    /* transfer */
-    if (cap != null && amt != null && amt <= cap) {
-      return { verdict: "ALLOW", rule: "R_WITHIN_CAP",
-        reason: "Transfer of $" + amt + " is within your $" + cap + " per-transaction cap and matches no block rule." };
-    }
-    return { verdict: "QUEUE", rule: "R_NO_CAP_SET",
-      reason: "No USD cap set, so KiteGuard cannot auto-allow. Set a cap, or approve this transfer yourself." };
   }
 
+  var lastRun = null;
+  function runCheck() {
+    var amtRaw = $("f-amount").value, capRaw = $("f-cap").value;
+    var form = {
+      type: $("f-type").value,
+      amountUsd: amtRaw === "" ? null : Number(amtRaw),
+      capUsd: capRaw === "" ? null : Number(capRaw),
+      to: $("f-to").value.trim(),
+      origin: $("f-origin").value.trim() || EXAMPLE_ORIGIN
+    };
+    var req = buildRequest(form);
+    var t0 = new Date();
+    var out = policy.evaluate(req.method, req.params, form.origin,
+                              { amountUsd: form.amountUsd, capUsd: form.capUsd });
+    var verdict = out.verdict.toUpperCase();
+    lastRun = { form: form, req: req, verdict: verdict, rule: out.rule };
+
+    var box = $("result"); box.hidden = false;
+    var v = $("r-verdict"); v.textContent = verdict; v.className = "verdict " + verdict;
+    $("r-rule").innerHTML = "Deciding rule: <code>" + out.rule + "</code> · policy v" +
+      out.policyVersion + " · <a href=\"https://github.com/fachruz/kiteguard/blob/main/extension/policy.js\">source</a>";
+    $("r-reason").textContent = out.reason;
+    $("r-replay").textContent = "";
+    var fate = out.forwarded === "wallet"
+      ? "forwarded to the wallet for signing (extension behaviour)"
+      : out.forwarded === "owner"
+        ? "held — owner must click Continue before the wallet sees it"
+        : "PREVENTED — never forwarded to the wallet";
+    $("r-trace").textContent = [
+      "[" + t0.toISOString() + "] step 1 · request received from origin " + form.origin,
+      JSON.stringify(req, null, 2),
+      "step 2 · policy v" + out.policyVersion + " decoded the request:",
+      out.lines.map(function (l) { return "  " + l; }).join("\n"),
+      "step 3 · verdict " + verdict + " by rule " + out.rule,
+      "step 4 · request fate: " + fate,
+      "expected on replay: " + verdict + " / " + out.rule
+    ].join("\n");
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  $("btn-check").addEventListener("click", runCheck);
+
+  $("btn-replay").addEventListener("click", function () {
+    if (!lastRun) return;
+    var out = policy.evaluate(lastRun.req.method, lastRun.req.params, lastRun.form.origin,
+                              { amountUsd: lastRun.form.amountUsd, capUsd: lastRun.form.capUsd });
+    var verdict = out.verdict.toUpperCase();
+    var match = verdict === lastRun.verdict && out.rule === lastRun.rule;
+    $("r-replay").textContent = "Replay at " + new Date().toISOString() + ": " +
+      verdict + " / " + out.rule + (match ? " — matches expected ✓" : " — MISMATCH ✗");
+  });
+
   var presets = {
-    transfer:  { type: "transfer", amount: 5,   to: "", origin: "" },
-    approve:   { type: "approve",  amount: 10,  to: "", origin: "" },
-    unlimited: { type: "unlimited", amount: "", to: "", origin: "" },
-    allnft:    { type: "setapprovalforall", amount: "", to: "", origin: "" },
-    ethsign:     { type: "eth-sign", amount: "", to: "", origin: "" }
+    allow:   { type: "transfer", amount: 5 },
+    queue:   { type: "approve", amount: 10 },
+    block:   { type: "unlimited", amount: "" },
+    allnft:  { type: "setapprovalforall", amount: "" },
+    ethsign: { type: "eth-sign", amount: "" },
+    overcap: { type: "transfer", amount: 40 }
   };
-
-  function $(id) { return document.getElementById(id); }
-
   document.querySelectorAll("[data-preset]").forEach(function (btn) {
     btn.addEventListener("click", function () {
       var p = presets[btn.getAttribute("data-preset")];
       $("f-type").value = p.type;
       $("f-amount").value = p.amount;
+      if (!$("f-to").value) $("f-to").value = EXAMPLE_TO;
+      if (!$("f-origin").value) $("f-origin").value = EXAMPLE_ORIGIN;
       runCheck();
     });
   });
 
-  function runCheck() {
-    var amtRaw = $("f-amount").value, capRaw = $("f-cap").value;
-    var req = {
-      type: $("f-type").value,
-      amountUsd: amtRaw === "" ? null : Number(amtRaw),
-      capUsd: capRaw === "" ? null : Number(capRaw),
-      to: $("f-to").value.trim(),
-      origin: $("f-origin").value.trim()
-    };
-    var out = checkRequest(req);
-    var box = $("result");
-    box.hidden = false;
-    var v = $("r-verdict");
-    v.textContent = out.verdict;
-    v.className = "verdict " + out.verdict;
-    $("r-rule").innerHTML = "Deciding rule: <code>" + out.rule + "</code>" +
-      (req.capUsd != null ? " · cap $" + req.capUsd : " · no cap set");
-    $("r-reason").textContent = out.reason;
-    $("r-receipt").textContent = JSON.stringify({
-      product: "KiteGuard check (same rules as extension; nothing signed)",
-      request: req, verdict: out.verdict, rule: out.rule,
-      checkedAt: new Date().toISOString()
-    }, null, 2);
-    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
-  }
-  $("btn-check").addEventListener("click", runCheck);
-
-  /* Read-only wallet connect: address + network only.
-     Fixes for the 22 Dec 2026 hang ("Waiting for wallet approval..." forever):
-     - EIP-6963 provider discovery, MetaMask preferred. The old code picked
-       Bitget (window.bitkeep) first, so the request could go to a wallet
-       that never showed a prompt while MetaMask sat open doing nothing.
-     - eth_accounts checked on load: already-connected shows immediately.
-     - eth_requestAccounts called synchronously inside the click handler.
-     - 15s timeout + explicit -32002 / 4001 handling: never waits forever. */
-  var chains = { "0x1": "Ethereum", "0x2105": "Base", "0x38": "BNB Chain",
-                 "0x89": "Polygon", "0xa4b1": "Arbitrum" };
-  var CONNECT_TIMEOUT_MS = 15000;
-  var discovered = []; /* [{info:{name,rdns}, provider}] via EIP-6963 */
-  var activeProvider = null, activeName = null, knownAccounts = null;
-  var connectPending = false;
-
-  function providerLabel(c) {
-    if (!c) return "wallet";
-    if (c.info && c.info.name) return c.info.name;
-    var p = c.provider || c;
-    if (p && p.isMetaMask) return "MetaMask";
-    if (p && (p.isBitKeep || p.isBitget)) return "Bitget Wallet";
-    return "Injected wallet";
-  }
-  function isMetaMaskCandidate(c) {
-    if (!c) return false;
-    if (c.info && (c.info.rdns === "io.metamask" ||
-        /metamask/i.test(c.info.name || ""))) return true;
-    var p = c.provider || c;
-    return !!(p && p.isMetaMask);
-  }
-  function pickCandidate(list) {
-    if (!list || !list.length) return null;
-    for (var i = 0; i < list.length; i++)
-      if (isMetaMaskCandidate(list[i])) return list[i];
-    return list[0];
-  }
-  function fallbackCandidates() {
-    var out = [], seen = [];
-    function add(p, name) {
-      if (p && typeof p.request === "function" && seen.indexOf(p) < 0) {
-        seen.push(p); out.push({ info: { name: name }, provider: p });
-      }
-    }
-    var eth = window.ethereum;
-    if (eth && eth.providers && eth.providers.length) {
-      eth.providers.forEach(function (p) {
-        add(p, p.isMetaMask ? "MetaMask" : "Injected wallet");
-      });
-    }
-    add(eth, eth && eth.isMetaMask ? "MetaMask" : "Injected wallet");
-    if (window.bitkeep) add(window.bitkeep.ethereum, "Bitget Wallet");
-    return out;
-  }
-  function currentCandidate() {
-    return pickCandidate(discovered) || pickCandidate(fallbackCandidates());
-  }
-  function detectedNames() {
-    var list = discovered.length ? discovered : fallbackCandidates();
-    return list.map(providerLabel).join(", ");
-  }
-  function withTimeout(promise, ms) {
-    return new Promise(function (resolve, reject) {
-      var done = false;
-      var timer = setTimeout(function () {
-        if (!done) { done = true;
-          var e = new Error("timeout"); e.code = "KG_TIMEOUT"; reject(e); }
-      }, ms);
-      Promise.resolve(promise).then(function (v) {
-        if (!done) { done = true; clearTimeout(timer); resolve(v); }
-      }, function (e) {
-        if (!done) { done = true; clearTimeout(timer); reject(e); }
-      });
-    });
-  }
-  function describeConnectError(e, name) {
-    var code = e && e.code != null ? e.code : null;
-    if (code === -32002) return "A connection request is already pending in " +
-      name + " (error -32002). Click the " + name + " icon in your browser " +
-      "toolbar, finish or reject that hanging prompt, then press Try again.";
-    if (code === 4001) return "Connection rejected in " + name +
-      " (error 4001). Press Try again and approve if you want to connect.";
-    if (code === "KG_TIMEOUT") return name + " did not answer within 15 " +
-      "seconds. No second request was sent. The prompt may be hidden behind " +
-      "the side panel: click the " + name + " toolbar icon, expand it, and " +
-      "approve or reject there. This page updates by itself when you do.";
-    return "Connection not completed" + (code != null ? " (error " + code + ")" : "") +
-      ": " + (e && e.message ? e.message : e) + ". Press Try again.";
-  }
-  function setStatus(text) { $("wallet-status").textContent = text; }
-  function showConnected(addr, chainId) {
-    setStatus("Connected (read-only) via " + activeName + ": " + addr +
-      " · network " + (chainId ? (chains[chainId] || chainId) : "unknown") +
-      ". Nothing was signed.");
-    $("btn-connect").textContent = "Reconnect wallet";
-  }
-  function refreshChainAndShow(addr) {
-    /* UI first, RPC second: a hanging chain/RPC call must never hide a
-       successful connection (Claude pattern, 22 Dec 2026). */
-    showConnected(addr, null);
-    setStatus("Connected (read-only) via " + activeName + ": " + addr +
-      " · checking network… Nothing was signed.");
-    withTimeout(activeProvider.request({ method: "eth_chainId" }), 5000)
-      .then(function (chainId) { showConnected(addr, chainId); })
-      .catch(function () { showConnected(addr, null); });
-  }
-  function attachListeners(p) {
-    if (!p || typeof p.on !== "function" || p.__kgListening) return;
-    p.__kgListening = true;
-    p.on("accountsChanged", function (accounts) {
-      knownAccounts = accounts && accounts.length ? accounts : null;
-      if (knownAccounts) refreshChainAndShow(knownAccounts[0]);
-      else { setStatus("Wallet disconnected. The checker above works without one.");
-             $("btn-connect").textContent = "Connect wallet"; }
-    });
-    p.on("chainChanged", function (chainId) {
-      if (knownAccounts && knownAccounts[0]) showConnected(knownAccounts[0], chainId);
-    });
-  }
-  function checkAlreadyConnected() {
-    var c = currentCandidate();
-    if (!c) return;
-    activeProvider = c.provider; activeName = providerLabel(c);
-    attachListeners(activeProvider);
-    withTimeout(activeProvider.request({ method: "eth_accounts" }), 5000)
-      .then(function (accounts) {
-        if (accounts && accounts[0]) {
-          knownAccounts = accounts;
-          refreshChainAndShow(accounts[0]);
-        } else {
-          setStatus("Detected: " + detectedNames() + ". Not connected yet — " +
-            "press Connect wallet. The checker above works without one.");
-        }
-      }).catch(function () { /* stay silent; click path reports errors */ });
-  }
-
-  window.addEventListener("eip6963:announceProvider", function (event) {
-    var d = event && event.detail;
-    if (!d || !d.provider) return;
-    for (var i = 0; i < discovered.length; i++)
-      if (discovered[i].provider === d.provider) return;
-    discovered.push({ info: d.info || {}, provider: d.provider });
-    if (!knownAccounts && !connectPending) checkAlreadyConnected();
-  });
-  try { window.dispatchEvent(new Event("eip6963:requestProvider")); } catch (e) {}
-  checkAlreadyConnected();
-
-  $("btn-connect").addEventListener("click", function () {
-    var btn = $("btn-connect");
-    if (connectPending) return; /* one request only, ever */
-    var c = currentCandidate();
-    if (!c) {
-      setStatus("No injected wallet found in this browser. Install MetaMask/Bitget, " +
-        "unlock it, reload this page, or use the checker above without connecting.");
-      return;
-    }
-    activeProvider = c.provider; activeName = providerLabel(c);
-    attachListeners(activeProvider);
-    connectPending = true;
-    btn.disabled = true;
-    btn.textContent = "Connecting…";
-    setStatus("Checking " + activeName + " (detected: " + detectedNames() + ")…");
-
-    function finish() { connectPending = false; btn.disabled = false; }
-    function fail(e) {
-      finish(); btn.textContent = "Try again";
-      setStatus(describeConnectError(e, activeName));
-    }
-    function succeed(accounts) {
-      finish();
-      if (!accounts || !accounts[0]) {
-        btn.textContent = "Try again";
-        setStatus(activeName + " returned no account. Unlock the wallet, " +
-          "select an account, then press Try again.");
-        return;
-      }
-      knownAccounts = accounts;
-      refreshChainAndShow(accounts[0]); /* UI first, RPC second */
-    }
-    function requestAccounts() {
-      setStatus("Asking " + activeName + " to connect. Approve in the " +
-        activeName + " popup; if none appears, click its toolbar icon and expand the panel.");
-      var requestPromise;
-      try {
-        requestPromise = activeProvider.request({ method: "eth_requestAccounts" });
-      } catch (syncErr) { fail(syncErr); return; }
-      /* Timeout only changes the message. The original request stays the
-         only pending one; when the user approves/rejects in the wallet,
-         this same promise settles and the UI follows. No second request. */
-      var settled = false;
-      setTimeout(function () {
-        if (!settled) setStatus(describeConnectError({ code: "KG_TIMEOUT" }, activeName));
-      }, CONNECT_TIMEOUT_MS);
-      Promise.resolve(requestPromise).then(function (accounts) {
-        settled = true; succeed(accounts);
-      }, function (e) { settled = true; fail(e); });
-    }
-
-    /* eth_accounts first: already connected = no new prompt at all. */
-    if (knownAccounts && knownAccounts[0]) { succeed(knownAccounts); return; }
-    withTimeout(activeProvider.request({ method: "eth_accounts" }), 5000)
-      .then(function (accounts) {
-        if (accounts && accounts[0]) succeed(accounts);
-        else requestAccounts();
-      })
-      .catch(function () { requestAccounts(); });
-  });
-
-  window.__kiteguardConnectLogic = {
-    pickCandidate: pickCandidate,
-    describeConnectError: describeConnectError,
-    withTimeout: withTimeout,
-    providerLabel: providerLabel
+  window.__kiteguardCheck = function (form) {
+    var req = buildRequest(form);
+    return policy.evaluate(req.method, req.params, form.origin || EXAMPLE_ORIGIN,
+                           { amountUsd: form.amountUsd, capUsd: form.capUsd });
   };
-
-  window.__kiteguardCheck = checkRequest; /* for automated verification */
 })();
 </script>
 </body>
