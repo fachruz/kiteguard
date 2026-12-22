@@ -1,0 +1,38 @@
+# KiteGuard Ekstensi Chrome — cara pasang (sekali saja, ±1 menit)
+
+Ini versi paling simpel: pasang sekali, sesudah itu tidak ada tempel-tempel URI,
+tidak ada Project ID, tidak ada halaman perantara.
+
+1. Ekstrak file `kiteguard-extension.zip` jadi folder `kiteguard-extension`.
+2. Di Chrome PC buka `chrome://extensions`.
+3. Nyalakan **Developer mode** (saklar kanan atas).
+4. Klik **Load unpacked**, pilih folder `kiteguard-extension`.
+5. Selesai. Buka DEX/dApp seperti biasa, hubungkan MetaMask/Bitget seperti biasa.
+
+## Cara pakainya sesudah terpasang
+
+Tidak ada langkah tambahan. Setiap situs meminta transaksi atau tanda tangan:
+
+- **BLOCK** (merah) — approval unlimited, setApprovalForAll, permit unlimited,
+  tanda tangan buta `eth_sign`: ditolak KiteGuard, **tidak pernah sampai ke wallet**.
+- **QUEUE** (kuning) — transaksi/tanda tangan lain: popup KiteGuard muncul dulu
+  dengan alasannya. Klik **Lanjut ke wallet** kalau memang kamu yang memulai,
+  baru popup MetaMask/Bitget muncul. Klik **Tolak** kalau bukan kamu.
+- Metode baca (cek saldo, jaringan) lewat langsung tanpa popup.
+
+## Jujur soal batas prototype ini
+
+- Belum diuji di Chrome PC-mu dengan DEX sungguhan — itu uji pertamanya.
+- Menjaga provider yang dipakai situs (window.ethereum / EIP-6963 / Bitget).
+  Situs yang memakai jalur wallet lain (mis. WalletConnect QR dari HP) tidak
+  melewati ekstensi ini.
+- Ekstensi tidak memegang kunci, tidak bisa mengirim dana, dan tidak mengubah
+  transaksi — hanya meneruskan atau menolak permintaan situs.
+- Belum ada cap USD di versi ini: semua transaksi QUEUE (kamu yang memutuskan),
+  yang berbahaya pola-nya BLOCK otomatis. Cap USD menyusul sesudah uji pertama.
+- Karena dimuat manual (Load unpacked), Chrome kadang menampilkan pengingat
+  developer mode saat dibuka — itu normal untuk prototype, bukan virus.
+
+Uji aman pertama yang disarankan: buka DEX yang biasa kamu pakai, lakukan swap
+kecil di bawah $1 yang memang kamu rencanakan. Popup KiteGuard harus muncul
+sebelum popup wallet. Screenshot popup-nya = bukti uji pertama.
