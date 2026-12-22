@@ -32,7 +32,7 @@ test("policy copies are byte-identical", () => {
   assert.strictEqual(
     crypto.createHash("sha256").update(a).digest("hex"),
     crypto.createHash("sha256").update(b).digest("hex"));
-  assert.strictEqual(policy.POLICY_VERSION, "1.0.2");
+  assert.strictEqual(policy.POLICY_VERSION, "1.0.3");
 });
 
 test("Permit2 max uint160 allowance nested in details -> BLOCK", () => {

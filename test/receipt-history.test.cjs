@@ -123,14 +123,14 @@ let passed = 0; const ok = (n) => { passed++; console.log("ok - " + n); };
 // 6. Manifest: only storage permission, v1.0.3, history wired.
 {
   const m = JSON.parse(fs.readFileSync(path.join(root, "extension/manifest.json"), "utf8"));
-  assert.strictEqual(m.version, "1.0.5");
+  assert.strictEqual(m.version, "1.0.6");
   assert.strictEqual(m.permissions.join(","), "storage");
   assert.strictEqual(m.background.service_worker, "background.js");
   assert.strictEqual(m.action.default_popup, "history.html");
   assert.strictEqual(m.options_ui.page, "history.html");
   assert(m.content_scripts.some((c) => c.world === "ISOLATED" && c.js.includes("bridge.js")));
   assert(m.content_scripts.some((c) => c.world === "MAIN" && c.js.includes("injected.js")));
-  ok("manifest v1.0.5, storage-only permission");
+  ok("manifest v1.0.6, storage-only permission");
 }
 
 console.log(passed + "/6 receipt history tests passed");

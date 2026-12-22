@@ -16,6 +16,11 @@
  *           policyVersion, forwarded }.
  * forwarded: "wallet" (ALLOW), "owner" (QUEUE: waits), "prevented" (BLOCK).
  *
+ * v1.0.3 (22 Dec 2026): the exported api, READ_ONLY and GUARDED are
+ * frozen and the global binding is non-writable/non-configurable, so a
+ * hostile page cannot add eth_sendTransaction to READ_ONLY or replace
+ * evaluate after load (external review round 3). injected.js also
+ * captures evaluate + a private read-only copy at load.
  * v1.0.2 (22 Dec 2026): read-only provider-state methods
  * (metamask_getProviderState, wallet_getCallsStatus) join the explicit
  * read-only allowlist instead of QUEUEing for owner review.
@@ -28,7 +33,7 @@
  */
 (function (global) {
   "use strict";
-  var POLICY_VERSION = "1.0.2";
+  var POLICY_VERSION = "1.0.3";
   var UNLIMITED = (1n << 200n);
   var UINT160_MAX = (1n << 160n) - 1n;
   var READ_ONLY = {
@@ -296,6 +301,13 @@
 
   var api = { POLICY_VERSION: POLICY_VERSION, GUARDED: GUARDED,
               READ_ONLY: READ_ONLY, evaluate: evaluate };
-  global.KiteGuardPolicy = api;
+  Object.freeze(READ_ONLY);
+  Object.freeze(GUARDED);
+  Object.freeze(api);
+  try {
+    Object.defineProperty(global, "KiteGuardPolicy", {
+      value: api, writable: false, configurable: false, enumerable: true
+    });
+  } catch (e) { global.KiteGuardPolicy = api; }
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

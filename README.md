@@ -14,16 +14,26 @@ or **BLOCK**. Code decides; a model only explains.
   prompt. Manual install for now; use a throwaway profile with an
   empty/test wallet.
 - **One shared policy**: `docs/policy.js` and `extension/policy.js` are
-  byte-identical (policy v1.0.2);
+  byte-identical (policy v1.0.3, frozen exports);
   `scripts/check-policy-parity.sh` and `test/policy-bypass.test.cjs` fail
   if they ever differ, and the tests pin the bypass cases (Permit2 nested
   allowances, DAI-style `allowed:true`, `increaseAllowance`,
   `wallet_sendCalls` batches, `eth_signTransaction`, unknown methods).
 
-Honest limits: the extension does not know a transaction's USD value yet,
-so on a real site a transfer QUEUEs for the owner instead of auto-ALLOW;
-the next proof sought is QUEUE → owner Continue → landed on-chain, plus a
-second person running it.
+Honest limits: until the public hostile-page test
+([`docs/hostile-test.html`](docs/hostile-test.html)) passes in real Chrome
+with MetaMask, the extension is described as **warns on requests from
+cooperative sites**, not as protection against malicious ones. External
+review round 3 (22 Dec 2026) found hostile-page bypasses (policy mutation,
+method getters, params mutation, page-clicked confirmation); v1.0.6
+addresses them — frozen policy captured at load, each request snapshotted
+once, confirmation in an extension-owned window with a secret proof,
+iframes guarded — with regression tests in `test/hostile-page.test.cjs`,
+but the real-Chrome hostile run is still the proof that counts. The
+extension also does not know a transaction's USD value yet, so on a real
+site a transfer QUEUEs for the owner instead of auto-ALLOW; the next
+proofs sought are that hostile run, QUEUE → owner Continue → landed
+on-chain, and a second person running it.
 
 ## Hackathon context
 
@@ -115,9 +125,11 @@ deterministic rule that decided it, kept apart from SERV's explanation.
 **Graph 2 · Audit graph (`src/audit-graph.ts`) — proves.**
 Seals every receipt into a SHA-256 hash chain: each node's hash
 binds its contents (timestamp, step, deciding rule, SERV
-explanation, data) to the previous node's hash. Edit, delete,
-insert, or reorder any receipt after the fact and verification
-fails at that node — a `BLOCK` cannot be quietly rewritten into an
+explanation, data) to the previous node's hash. Edit, delete, or
+insert any receipt after the fact and verification fails at that
+node (the extension-receipt seal canonicalizes chronological order,
+so package order alone is not proof; editing a timestamp breaks
+the head) — a `BLOCK` cannot be quietly rewritten into an
 `ALLOW`. Pin the head hash anywhere public and the whole trail
 behind it is tamper-evident, checkable by anyone holding the
 receipts — no trust in the agent needed after the head hash is

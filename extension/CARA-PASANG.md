@@ -8,7 +8,7 @@ yang dijalankan halaman try-it publik.
 Ini versi paling simpel: pasang sekali, sesudah itu tidak ada tempel-tempel URI,
 tidak ada Project ID, tidak ada halaman perantara.
 
-1. Ekstrak file `kiteguard-extension-v1.0.5.zip` jadi folder `kiteguard-extension`.
+1. Ekstrak file `kiteguard-extension-v1.0.6.zip` jadi folder `kiteguard-extension`.
 2. Di Chrome PC buka `chrome://extensions`.
 3. Nyalakan **Developer mode** (saklar kanan atas).
 4. Klik **Load unpacked**, pilih folder `kiteguard-extension`.
@@ -18,18 +18,21 @@ tidak ada Project ID, tidak ada halaman perantara.
 
 Tidak ada langkah tambahan. Setiap situs meminta transaksi atau tanda tangan:
 
+- Konfirmasi muncul di **jendela milik ekstensi** (bukan di halaman situs),
+  jadi situs tidak bisa mengkliknya sendiri. Menutup jendela itu = menolak.
 - **BLOCK** (merah) — approval unlimited, setApprovalForAll, permit unlimited,
   tanda tangan buta `eth_sign`: bawaan-nya ditolak KiteGuard, **tidak diteruskan
   ke wallet**. Tombol utama **Close — do not forward**. Kalau kamu memang sadar
   dan tetap mau lanjut (mis. DEX tepercaya meminta approval unlimited), ada
-  jalan dua langkah: klik tautan kecil **I understand the risk**, baca
-  peringatan kedua (spender siapa, apa yang bisa dikuras, saran approval
-  terbatas), baru tombol **Continue anyway** muncul. Klik itu meneruskan
-  permintaan asli ke MetaMask, yang tetap penandatangan terakhir. Setiap
-  override tercatat sebagai receipt (lihat Riwayat receipt di bawah).
-- **QUEUE** (kuning) — transaksi/tanda tangan lain: popup KiteGuard muncul dulu
-  dengan alasannya. Klik **Continue to wallet** kalau memang kamu yang memulai,
-  baru popup MetaMask/Bitget muncul. Klik **Reject** kalau bukan kamu.
+  jalan dua langkah di jendela ekstensi: klik tautan kecil **I understand the
+  risk**, baca peringatan kedua (spender siapa, apa yang bisa dikuras, saran
+  approval terbatas), baru tombol **Continue anyway** muncul. Klik itu
+  meneruskan permintaan yang sudah di-snapshot persis seperti yang dievaluasi
+  ke MetaMask, yang tetap penandatangan terakhir. Setiap override tercatat
+  sebagai receipt (lihat Riwayat receipt di bawah).
+- **QUEUE** (kuning) — transaksi/tanda tangan lain: jendela KiteGuard muncul
+  dulu dengan alasannya. Klik **Continue to wallet** kalau memang kamu yang
+  memulai, baru popup MetaMask/Bitget muncul. Klik **Reject** kalau bukan kamu.
 - Metode baca (cek saldo, jaringan) lewat langsung tanpa popup.
 
 ## Riwayat receipt (v1.0.3)
@@ -47,9 +50,12 @@ dimigrasi; dibiarkan di tempatnya.
 ## Jujur soal batas prototype ini
 
 - Belum diuji di Chrome PC-mu dengan DEX sungguhan — itu uji pertamanya.
-- Menjaga provider yang dipakai situs (window.ethereum / EIP-6963 / Bitget).
-  Situs yang memakai jalur wallet lain (mis. WalletConnect QR dari HP) tidak
-  melewati ekstensi ini.
+- Menjaga provider yang dipakai situs (window.ethereum / EIP-6963 / Bitget),
+  termasuk di dalam iframe. Situs yang memakai jalur wallet lain (mis.
+  WalletConnect QR dari HP) tidak melewati ekstensi ini.
+- Sampai halaman tes hostile (`docs/hostile-test.html` di repo) lolos di
+  Chrome sungguhan dengan MetaMask, deskripsi jujurnya: **memperingatkan
+  permintaan dari situs kooperatif**, belum terbukti melawan situs jahat.
 - Ekstensi tidak memegang kunci, tidak bisa mengirim dana, dan tidak mengubah
   transaksi — hanya meneruskan atau menolak permintaan situs.
 - Belum ada cap USD di versi ini: semua transaksi QUEUE (kamu yang memutuskan),

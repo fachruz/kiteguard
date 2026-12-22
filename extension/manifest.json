@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "KiteGuard — Wallet Guard",
-  "version": "1.0.5",
-  "description": "KiteGuard review popup before a transaction/signature request reaches MetaMask/Bitget, including legacy send/sendAsync. Policy v1.0.2; BLOCK override is a deliberate two-step action. Receipts are stored only in this browser. Holds no keys, sends no funds.",
+  "name": "KiteGuard \u2014 Wallet Guard",
+  "version": "1.0.6",
+  "description": "KiteGuard warns on wallet requests from cooperative sites: review in an extension-owned confirmation window before a transaction/signature request reaches MetaMask/Bitget, including legacy send/sendAsync and iframes. Policy v1.0.3, frozen; requests snapshotted once; BLOCK override is a deliberate two-step action. Receipts stored only in this browser. Holds no keys, sends no funds.",
   "content_scripts": [
     {
       "matches": [
@@ -14,7 +14,7 @@
         "injected.js"
       ],
       "run_at": "document_start",
-      "all_frames": false,
+      "all_frames": true,
       "world": "MAIN"
     },
     {
@@ -26,12 +26,12 @@
         "bridge.js"
       ],
       "run_at": "document_start",
-      "all_frames": false,
+      "all_frames": true,
       "world": "ISOLATED"
     }
   ],
   "action": {
-    "default_title": "KiteGuard — receipt history",
+    "default_title": "KiteGuard \u2014 receipt history",
     "default_popup": "history.html"
   },
   "permissions": [

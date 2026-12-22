@@ -1,0 +1,62 @@
+{
+  "kind": "kiteguard.receipt-seal-package",
+  "version": 1,
+  "note": "Five QUEUE receipts from the builder's own PancakeSwap session, 22 Dec 2026. Verify with the published head passed OUTSIDE this package: node graphs/audit-v2-seal.cjs graphs/pancakeswap-receipts-22dec2026.json ceda04beb503b5d073f4858a2bbf8d69aa49cccb262e6fdbec23ff217ee1446b",
+  "receipts": [
+    {
+      "verdict": "QUEUE",
+      "action": "continue",
+      "override": false,
+      "rule": "R_UNKNOWN_METHOD",
+      "policyVersion": "1.0.1",
+      "timestamp": "2026-12-22T04:39:11.511Z",
+      "origin": "https://pancake.xyz",
+      "spender": null,
+      "method": "metamask_getProviderState"
+    },
+    {
+      "verdict": "QUEUE",
+      "action": "continue",
+      "override": false,
+      "rule": "R_CONNECT_REVIEW",
+      "policyVersion": "1.0.1",
+      "timestamp": "2026-12-22T04:39:28.767Z",
+      "origin": "https://pancake.xyz",
+      "spender": null,
+      "method": "eth_requestAccounts"
+    },
+    {
+      "verdict": "QUEUE",
+      "action": "continue",
+      "override": false,
+      "rule": "R_WALLET_SETTING_REVIEW",
+      "policyVersion": "1.0.1",
+      "timestamp": "2026-12-22T04:39:34.785Z",
+      "origin": "https://pancake.xyz",
+      "spender": null,
+      "method": "wallet_switchEthereumChain"
+    },
+    {
+      "verdict": "QUEUE",
+      "action": "continue",
+      "override": false,
+      "rule": "R_WALLET_SETTING_REVIEW",
+      "policyVersion": "1.0.1",
+      "timestamp": "2026-12-22T04:40:25.024Z",
+      "origin": "https://pancake.xyz",
+      "spender": null,
+      "method": "wallet_watchAsset"
+    },
+    {
+      "verdict": "QUEUE",
+      "action": "continue",
+      "override": false,
+      "rule": "R_CONTRACT_CALL_REVIEW",
+      "policyVersion": "1.0.1",
+      "timestamp": "2026-12-22T04:44:33.030Z",
+      "origin": "https://pancake.xyz",
+      "spender": "0x2f68417a18da681589f4ea64b9cc9839209acff7",
+      "method": "eth_sendTransaction"
+    }
+  ]
+}

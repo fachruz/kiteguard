@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>KiteGuard — confirmation</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;padding:20px;color:#14161f;background:#fff}
+  h1{font-size:18px;margin:0 0 8px}
+  h1.block{color:#c81e1e} h1.queue{color:#b45309}
+  p{font-size:14px;line-height:1.5}
+  pre{font-size:12px;white-space:pre-wrap;word-break:break-all;background:#f3f4f6;
+      border-radius:10px;padding:10px}
+  .row{display:flex;gap:10px;justify-content:flex-end;margin-top:14px}
+  button{border:0;border-radius:10px;padding:10px 16px;font-weight:700;cursor:pointer;color:#fff}
+  .close{background:#c81e1e}.reject{background:#6b7280}
+  .continue{background:#15803d}.anyway{background:#7f1d1d}
+  #warn{display:none;margin-top:14px;border:1px solid #fca5a5;background:#fef2f2;
+        border-radius:10px;padding:12px;font-size:13px;line-height:1.5}
+  #risk{display:inline-block;margin-top:12px;font-size:12px;color:#6b7280}
+  .note{font-size:12px;color:#6b7280}
+</style>
+</head>
+<body>
+<h1 id="title">🛡 KiteGuard</h1>
+<p id="reason"></p>
+<pre id="details"></pre>
+<div class="row" id="actions"></div>
+<a href="#" id="risk" hidden>I understand the risk</a>
+<div id="warn">
+  <div id="warn-text"></div>
+  <div class="row"><button class="anyway" id="anyway">Continue anyway</button></div>
+</div>
+<p class="note">This window belongs to the KiteGuard extension — the website
+cannot click it. Closing it rejects the request. Nothing is sent to any server.</p>
+<script src="confirm.js"></script>
+</body>
+</html>

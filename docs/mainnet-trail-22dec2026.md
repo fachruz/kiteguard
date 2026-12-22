@@ -11,8 +11,8 @@ Try it yourself: https://fachruz.github.io/kiteguard/ — the checker on
 that page runs the exact policy code the extension runs
 (`docs/policy.js` and `extension/policy.js` are byte-identical,
 policy v1.0.1 at the time of this trail; the current policy is
-v1.0.2, SHA-256
-`95214d682612ac0f5f9b7fe727df15e3d1d98d070e2c145dedb06e52e5306471`).
+v1.0.3, SHA-256
+`53b3d47bd3800ab5439944fc4451ee560a1c4317a1e71662bcbbe8f6c7cec685`).
 
 ## Chronology
 
@@ -73,8 +73,12 @@ ceda04beb503b5d073f4858a2bbf8d69aa49cccb262e6fdbec23ff217ee1446b
 ```
 
 Re-verification: 5/5 nodes. Anyone holding the package can recompute
-the chain and must arrive at the same head; editing, deleting, or
-reordering a single receipt breaks it.
+the chain and must arrive at the same head; editing or deleting a
+single receipt breaks it. (The seal canonicalizes chronological
+order, so the order of receipts inside a package is not itself
+proof; editing a timestamp changes the head. Reproduce it:
+`node graphs/audit-v2-seal.cjs graphs/pancakeswap-receipts-22dec2026.json ceda04beb503b5d073f4858a2bbf8d69aa49cccb262e6fdbec23ff217ee1446b`
+— the expected head must be supplied from outside the package.)
 
 ### 4. Sealed and verified on OpenServ — audit graph v2, INTACT, $0.00
 

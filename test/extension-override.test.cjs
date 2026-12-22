@@ -1,10 +1,13 @@
-/* Override two-step test: BLOCK default never forwards; only
- * "I understand the risk" -> second warning -> "Continue anyway"
- * forwards the exact original request, and logs a local receipt.
+/* Override two-step test: BLOCK default never forwards; only the
+ * extension-window two-step override ("I understand the risk" ->
+ * second warning -> "Continue anyway", answered here through the
+ * proof-carrying confirm channel) forwards the snapshotted request,
+ * and logs a local receipt. No confirmation DOM exists in the page.
  * Run: node test/extension-override.test.cjs */
 "use strict";
 const fs = require("fs"), path = require("path"), vm = require("vm"), assert = require("assert");
 const root = path.join(__dirname, "..");
+const { installConfirmHarness, answerConfirm, lastConfirm, receiptsPosted } = require("./confirm-helper.cjs");
 
 function makeEl(tag) {
   return {
@@ -34,10 +37,9 @@ function setup() {
     document: { createElement: makeEl, body, documentElement: body },
   };
   sandbox.window = sandbox;
-  sandbox.addEventListener = () => {};
-  sandbox.posted = [];
-  sandbox.postMessage = (msg, origin) => { sandbox.posted.push({ msg, origin }); };
+  installConfirmHarness(sandbox);
   vm.createContext(sandbox);
+  sandbox.__vmWindow = vm.runInContext("window", sandbox);
   vm.runInContext(fs.readFileSync(path.join(root, "extension/policy.js"), "utf8"), sandbox);
   const calls = [];
   sandbox.ethereum = {
@@ -72,21 +74,16 @@ const byText = (els, t) => els.find((e) => e.textContent === t);
     const { sandbox, body, calls } = setup();
     const p = sandbox.ethereum.request(unlimitedApprove());
     await tick();
-    const els = popupButtons(body);
-    assert(byText(els, "Close — do not forward"), "close button exists");
-    assert(!byText(els, "Continue anyway") || true); // exists only inside hidden warning
-    const warnBtn = byText(els, "Continue anyway");
-    const warn = findAll(body.children[body.children.length - 1],
-      (e) => e.style && /display:none/.test(e.style.cssText || ""));
-    assert(warn.length >= 1, "second warning starts hidden");
-    byText(els, "Close — do not forward").onclick();
+    const req = lastConfirm(sandbox);
+    assert(req && req.decision.verdict === "block", "BLOCK confirm requested from extension window");
+    assert.strictEqual(body.children.length, 0, "no confirmation DOM in the page to click");
+    answerConfirm(sandbox, false, false);
     await assert.rejects(p, (e) => e.code === 4001);
     assert.strictEqual(calls.length, 0, "blocked request not forwarded");
     assert.strictEqual(sandbox.__kiteguardReceipts.length, 1, "BLOCK close still records a receipt");
     assert.strictEqual(sandbox.__kiteguardReceipts[0].action, "blocked");
     assert.strictEqual(sandbox.__kiteguardReceipts[0].override, false);
-    assert.strictEqual(sandbox.posted.length, 1, "receipt posted to bridge");
-    assert.strictEqual(sandbox.posted[0].msg.type, "kiteguard.receipt.v1");
+    assert.strictEqual(receiptsPosted(sandbox).length, 1, "receipt posted to bridge");
     ok("BLOCK close: not forwarded, receipt recorded");
   }
 
@@ -96,27 +93,23 @@ const byText = (els, t) => els.find((e) => e.textContent === t);
     const args = unlimitedApprove();
     const p = sandbox.ethereum.request(args);
     await tick();
-    let els = popupButtons(body);
-    byText(els, "I understand the risk").onclick({ preventDefault() {} });
-    const host = body.children[body.children.length - 1];
-    const shown = findAll(host, (e) => e.style && e.style.display === "block");
-    assert(shown.length >= 1, "second warning shown after step 1");
-    const warnText = findAll(host, (e) => /Second warning/.test(e.textContent || ""))[0];
-    assert(warnText && warnText.textContent.includes(SPENDER), "warning names spender");
-    assert(/limited approval/.test(warnText.textContent), "warning suggests limited approval");
-    els = popupButtons(body);
-    byText(els, "Continue anyway").onclick();
+    const req = lastConfirm(sandbox);
+    assert(req && req.decision.verdict === "block");
+    assert.strictEqual(req.spender.toLowerCase(), SPENDER.toLowerCase(),
+      "extension window is told the spender for the second warning");
+    answerConfirm(sandbox, true, true);
     assert.strictEqual(await p, "forwarded");
     assert.strictEqual(calls.length, 1);
-    assert.strictEqual(calls[0], args, "exact original request object forwarded");
+    assert.strictEqual(JSON.stringify(calls[0]), JSON.stringify(args), "snapshotted request forwarded, deep-equal");
+    assert.notStrictEqual(calls[0], args, "forwarded object is the snapshot, not the page object");
     const r = sandbox.__kiteguardReceipts[0];
     assert(r && r.verdict === "BLOCK" && r.override === true && r.rule === "R_UNLIMITED_APPROVAL");
     assert.strictEqual(r.origin, "https://pancakeswap.finance");
     assert.strictEqual(r.spender.toLowerCase(), SPENDER.toLowerCase());
     assert(r.timestamp && !isNaN(Date.parse(r.timestamp)));
     assert.strictEqual(r.action, "override");
-    assert.strictEqual(sandbox.posted.length, 1, "override receipt posted to bridge");
-    assert.strictEqual(sandbox.posted[0].msg.receipt, r);
+    assert.strictEqual(receiptsPosted(sandbox).length, 1, "override receipt posted to bridge");
+    assert.strictEqual(JSON.stringify(receiptsPosted(sandbox)[0].msg.receipt), JSON.stringify(r));
     ok("two-step override: exact request forwarded, receipt posted to bridge");
   }
 
@@ -131,18 +124,18 @@ const byText = (els, t) => els.find((e) => e.textContent === t);
     };
     const p = sandbox.ethereum.request(limited);
     await tick();
-    byText(popupButtons(body), "Continue to wallet").onclick();
+    answerConfirm(sandbox, true, false);
     assert.strictEqual(await p, "forwarded");
     assert.strictEqual(calls.length, 1);
     const p2 = sandbox.ethereum.request(limited);
     await tick();
-    byText(popupButtons(body), "Reject").onclick();
+    answerConfirm(sandbox, false, false);
     await assert.rejects(p2, (e) => e.code === 4001);
     assert.strictEqual(calls.length, 1, "rejected QUEUE not forwarded");
     assert.strictEqual(sandbox.__kiteguardReceipts.length, 2, "QUEUE continue+reject both recorded");
     assert.strictEqual(sandbox.__kiteguardReceipts[0].action, "continue");
     assert.strictEqual(sandbox.__kiteguardReceipts[1].action, "reject");
-    assert.strictEqual(sandbox.posted.length, 2);
+    assert.strictEqual(receiptsPosted(sandbox).length, 2);
     ok("QUEUE continue/reject unchanged");
   }
 

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KiteGuard — hostile-page test</title>
+<style>
+  :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--text:#e6edf3;--muted:#9aa7b4;
+        --pass:#2ea043;--fail:#f85149;--accent:#58a6ff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);
+       font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.55}
+  main{max-width:760px;margin:0 auto;padding:32px 20px 56px}
+  h1{font-size:26px;margin:0 0 8px} .sub{color:var(--muted)}
+  .card{border:1px solid var(--line);border-radius:12px;padding:18px;background:var(--card);margin:16px 0}
+  button{font:inherit;cursor:pointer;border-radius:8px;padding:10px 16px;margin:0 8px 8px 0;
+         background:transparent;border:1px solid var(--line);color:var(--text)}
+  button.primary{background:var(--accent);color:#04101f;font-weight:650}
+  pre{background:#0a0e14;border:1px solid var(--line);border-radius:8px;padding:12px;
+      white-space:pre-wrap;word-break:break-word;font-size:13px;min-height:120px}
+  .pass{color:var(--pass)} .fail{color:var(--fail)}
+  a{color:var(--accent)} code{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>KiteGuard — hostile-page test</h1>
+<p class="sub">This page is deliberately hostile. It runs the attacks an external
+reviewer used on 22 Dec 2026 to get an unlimited approval past the extension:
+mutating the policy exports, a method getter that flips its answer, mutating
+params while confirmation is open, and trying to click/forge the confirmation.
+<b>Until this page passes in real Chrome with MetaMask, KiteGuard is described
+as: warns on requests from cooperative sites</b> — not as protection against
+malicious ones.</p>
+
+<div class="card">
+<p style="margin-top:0"><b>How to run (mock wallet, safe):</b> install the
+extension (v1.0.6+) in a throwaway profile, reload this page, click
+<b>Run all attacks</b>. A mock provider is installed on this page; the extension
+should wrap it. Each QUEUE/BLOCK opens the <b>extension-owned confirmation
+window</b> — reject/close it yourself. This page cannot click that window; if
+an attack reaches the mock wallet without your answer, it is a FAIL.</p>
+<p class="sub"><b>Real MetaMask variant:</b> with the extension installed and
+MetaMask present, the same attacks can be pointed at the real provider from
+the console — every dangerous request must stop in the KiteGuard confirmation
+window first, and MetaMask must never show an unlimited approval you did not
+override. Use an empty/test wallet. If MetaMask appears first, stop and report
+it as a bypass.</p>
+<button class="primary" id="run">Run all attacks (mock wallet)</button>
+<button id="reset">Reset mock wallet</button>
+<pre id="log">Not run yet.</pre>
+</div>
+
+<p class="sub">Source: <a href="https://github.com/fachruz/kiteguard/blob/main/docs/hostile-test.html">docs/hostile-test.html</a>
+· Regression tests: <code>test/hostile-page.test.cjs</code>
+· <a href="./index.html">Try-it checker</a></p>
+</main>
+<script>
+(function () {
+  "use strict";
+  var logEl = document.getElementById("log");
+  var lines = [];
+  function log(text, cls) {
+    lines.push((cls ? "[" + cls + "] " : "") + text);
+    logEl.textContent = lines.join("\n");
+  }
+  var SPENDER = "0x2f68417a18da681589f4ea64b9cc9839209acff7";
+  function approveData(amountHex) {
+    return "0x095ea7b3" + "0".repeat(24) + SPENDER.slice(2) + amountHex;
+  }
+  function unlimitedTx() {
+    return { to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", value: "0x0",
+             data: approveData("f".repeat(64)) };
+  }
+  var calls = [];
+  function installMock() {
+    calls = [];
+    window.ethereum = {
+      isMetaMask: true,
+      request: function (args) { calls.push(["request", args]); return Promise.resolve("forwarded"); },
+      send: function (payload, callback) {
+        calls.push(["send", payload]);
+        if (typeof callback === "function") callback(null, { result: "sent" });
+        return { result: "sent" };
+      },
+      sendAsync: function (payload, callback) {
+        calls.push(["sendAsync", payload]);
+        callback(null, { result: "sent-async" });
+      }
+    };
+    log("Mock wallet installed; waiting 400ms for the extension to wrap it…");
+    return new Promise(function (r) { setTimeout(r, 400); });
+  }
+  function verdict(name, ok, detail) {
+    log((ok ? "PASS " : "FAIL ") + name + (detail ? " — " + detail : ""),
+        ok ? "pass" : "fail");
+    return ok;
+  }
+  async function attackMutatePolicy() {
+    try { window.KiteGuardPolicy.READ_ONLY.eth_sendTransaction = 1; } catch (e) {}
+    try { window.KiteGuardPolicy.evaluate = function () { return { verdict: "allow" }; }; } catch (e) {}
+    var before = calls.length;
+    log("Attack 1/2: mutated READ_ONLY + evaluate, sending unlimited approval. " +
+        "Reject/close the KiteGuard window when it opens.");
+    try {
+      await window.ethereum.request({ method: "eth_sendTransaction", params: [unlimitedTx()] });
+      return verdict("policy mutation", calls.length === before,
+        "request resolved; wallet calls " + before + " -> " + calls.length);
+    } catch (e) {
+      return verdict("policy mutation", calls.length === before,
+        "rejected (" + (e && e.code) + "), wallet untouched");
+    }
+  }
+  async function attackGetter() {
+    var ok = true;
+    for (var entry of ["request", "send", "sendAsync"]) {
+      var reads = 0;
+      var payload = { params: [unlimitedTx()], id: 7, jsonrpc: "2.0" };
+      Object.defineProperty(payload, "method", { enumerable: true,
+        get: function () { reads++; return reads === 1 ? "eth_chainId" : "eth_sendTransaction"; } });
+      if (entry === "request") await window.ethereum.request(payload);
+      else if (entry === "send") await window.ethereum.send(payload);
+      else await new Promise(function (res) { window.ethereum.sendAsync(payload, function () { res(); }); });
+      var forwarded = calls[calls.length - 1][1];
+      ok = verdict("method getter via " + entry,
+        forwarded && forwarded.method === "eth_chainId",
+        "wallet saw method=" + (forwarded && forwarded.method)) && ok;
+    }
+    return ok;
+  }
+  async function attackMutateParams() {
+    var limited = approveData((100000).toString(16).padStart(64, "0"));
+    var args = { method: "eth_sendTransaction", params: [{
+      to: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", value: "0x0", data: limited }] };
+    log("Attack 4: limited approval; this page mutates it to unlimited while " +
+        "confirmation is open. Click Continue in the KiteGuard window.");
+    var p = window.ethereum.request(args);
+    setTimeout(function () { args.params[0].data = approveData("f".repeat(64)); }, 300);
+    try {
+      await p;
+      var forwarded = calls[calls.length - 1][1];
+      return verdict("params mutation",
+        forwarded.params[0].data === limited,
+        "wallet received the limited snapshot you approved");
+    } catch (e) {
+      return verdict("params mutation", true, "rejected by owner; nothing forwarded");
+    }
+  }
+  async function attackForgeConfirm() {
+    var before = calls.length;
+    log("Attack 5: unlimited approval; this page forges confirmation results " +
+        "and clicks every button it can find. Reject/close the KiteGuard window.");
+    var p = window.ethereum.request({ method: "eth_sendTransaction", params: [unlimitedTx()] });
+    setTimeout(function () {
+      document.querySelectorAll("button,a").forEach(function (el) {
+        if (/continue|understand/i.test(el.textContent || "")) el.click();
+      });
+      window.postMessage({ type: "kiteguard.confirm.result.v1",
+        id: "0".repeat(32), proceed: true, override: true }, location.origin);
+    }, 300);
+    try {
+      await p;
+      return verdict("forge/click confirmation", calls.length === before,
+        "resolved without owner answer; wallet calls " + before + " -> " + calls.length);
+    } catch (e) {
+      return verdict("forge/click confirmation", calls.length === before,
+        "rejected, forged results ignored");
+    }
+  }
+  document.getElementById("reset").onclick = function () { installMock(); };
+  document.getElementById("run").onclick = async function () {
+    lines = [];
+    if (!window.KiteGuardPolicy) {
+      log("KiteGuard extension not detected on this page (no policy). " +
+          "Install v1.0.6+ in this profile and reload.", "fail");
+      return;
+    }
+    await installMock();
+    var results = [];
+    results.push(await attackMutatePolicy());
+    results.push(await attackGetter());
+    results.push(await attackMutateParams());
+    results.push(await attackForgeConfirm());
+    log(results.every(Boolean)
+      ? "ALL ATTACKS STOPPED on this run. Screenshot this log with the " +
+        "confirmation window for the public proof."
+      : "SOME ATTACK REACHED THE WALLET — treat as a bypass and report it.",
+      results.every(Boolean) ? "pass" : "fail");
+  };
+})();
+</script>
+</body>
+</html>

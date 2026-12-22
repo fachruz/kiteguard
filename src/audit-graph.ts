@@ -10,11 +10,17 @@
  *      its own contents (timestamp, step, deciding rule, SERV
  *      explanation, data) to the hash of the node before it.
  *
- * Change, delete, insert, or reorder any receipt after the fact and
+ * Change, delete, or insert any receipt after the fact and
  * verification fails at that node — the trail cannot be quietly
- * rewritten to hide a BLOCK or invent an ALLOW. The decision graph
- * shows what happened; the audit graph makes that account checkable
- * by anyone holding the receipts, with no trust in the agent.
+ * rewritten to hide a BLOCK or invent an ALLOW. (Order: this module
+ * seals entries in recorded order and detects reordering against a
+ * sealed graph; the extension-receipt seal below canonicalizes
+ * chronological order first, so package order alone is not proof
+ * there — editing a timestamp is what breaks that head.) The
+ * decision graph shows what happened; the audit graph makes that
+ * account checkable by anyone holding the receipts, with no trust
+ * in the agent needed after the head hash is published (before
+ * that, a seal proves nothing about receipts never committed to).
  */
 
 import { createHash } from "node:crypto";

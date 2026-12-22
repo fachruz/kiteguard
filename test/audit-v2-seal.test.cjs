@@ -56,3 +56,67 @@ test("no expected head, empty, garbage, and mismatch are TAMPERED, never INTACT"
   assert.strictEqual(out.verdict, "TAMPERED");
   assert.strictEqual(out.hashVerificationFailed, true);
 });
+
+test("unknown fields and wrapper/data conflicts are rejected (round 3)", () => {
+  const { execFileSync } = require("node:child_process");
+  const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
+  const flat = RECEIPTS.map((r) => ({
+    verdict: r.data.verdict, action: r.data.action, override: r.data.override,
+    rule: r.rule, policyVersion: r.data.policyVersion, timestamp: r.ts,
+    origin: r.data.origin, spender: r.data.spender, method: r.data.method,
+  }));
+  for (const extra of [{ txHash: "0x" + "1".repeat(64) }, { value: "100" }]) {
+    const withExtra = JSON.parse(JSON.stringify(flat));
+    Object.assign(withExtra[0], extra);
+    assert.strictEqual(verifyReceipts(withExtra, HEAD).verdict, "TAMPERED",
+      "added " + Object.keys(extra)[0] + " must not ride along unhashed");
+  }
+  const wrappedExtra = JSON.parse(JSON.stringify(RECEIPTS));
+  wrappedExtra[0].data.txHash = "0x" + "2".repeat(64);
+  assert.strictEqual(verifyReceipts(wrappedExtra, HEAD).verdict, "TAMPERED");
+  const conflict = JSON.parse(JSON.stringify(RECEIPTS));
+  conflict[0].verdict = "BLOCK"; /* top-level BLOCK over data QUEUE */
+  assert.strictEqual(verifyReceipts(conflict, HEAD).verdict, "TAMPERED");
+  const ruleConflict = JSON.parse(JSON.stringify(RECEIPTS));
+  ruleConflict[0].data.rule = "R_OTHER";
+  assert.strictEqual(verifyReceipts(ruleConflict, HEAD).verdict, "TAMPERED");
+  const stepConflict = JSON.parse(JSON.stringify(RECEIPTS));
+  stepConflict[0].step = "eth_sendTransaction";
+  assert.strictEqual(verifyReceipts(stepConflict, HEAD).verdict, "TAMPERED");
+
+  /* CLI: expected head inside the package is never a fallback. */
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "kg-seal-"));
+  const edited = JSON.parse(JSON.stringify(flat));
+  edited[0].action = "reject";
+  const editedHead = sealReceipts(edited).headHash;
+  const pkgPath = path.join(dir, "pkg.json");
+  fs.writeFileSync(pkgPath, JSON.stringify(
+    { receipts: edited, expectedHead: editedHead, headHash: editedHead }));
+  let out = "", code = 0;
+  try {
+    out = execFileSync(process.execPath,
+      [path.join(__dirname, "..", "graphs", "audit-v2-seal.cjs"), pkgPath],
+      { encoding: "utf8" });
+  } catch (e) { code = e.status; out = e.stdout || ""; }
+  assert.strictEqual(code, 1, "CLI without external head must fail");
+  assert.match(out, /TAMPERED/);
+  /* Same package with the published head from outside: mismatch. */
+  code = 0;
+  try {
+    out = execFileSync(process.execPath,
+      [path.join(__dirname, "..", "graphs", "audit-v2-seal.cjs"), pkgPath, HEAD],
+      { encoding: "utf8" });
+  } catch (e) { code = e.status; out = e.stdout || ""; }
+  assert.strictEqual(code, 1);
+  assert.match(out, /head_hash_mismatch/);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("package order is canonicalized; timestamp edits break the seal", () => {
+  const shuffled = [...RECEIPTS].reverse();
+  assert.strictEqual(sealReceipts(shuffled).headHash, HEAD,
+    "chronological canonicalization: package order is not proof");
+  const retimed = JSON.parse(JSON.stringify(RECEIPTS));
+  retimed[0].ts = "2026-12-22T04:39:12.511Z";
+  assert.notStrictEqual(sealReceipts(retimed).headHash, HEAD);
+});

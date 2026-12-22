@@ -32,11 +32,20 @@
  * value; it cannot prove the receipts are authentic (they are unsigned
  * local records, and a page can forge a receipt for its own origin).
  *
- * Run it:  node graphs/audit-v2-seal.cjs <package.json> [expectedHead]
- * package.json may be the extension seal package ({receipts:[...]}),
- * optionally carrying "expectedHead". The 22 Dec 2026 PancakeSwap
- * package with expected head
- * ceda04beb503b5d073f4858a2bbf8d69aa49cccb262e6fdbec23ff217ee1446b
+ * Run it:  node graphs/audit-v2-seal.cjs <package.json> <expectedHead>
+ * The expected head MUST come from outside the package (a published
+ * value passed on the command line). A head carried inside the
+ * package is never trusted: an edited package with its own
+ * recomputed head must not verify. Unknown fields anywhere, and
+ * conflicting verdict/rule/timestamp/step/explanation between the
+ * wrapper and its data, are rejected as malformed. Receipts are
+ * canonicalized into chronological order before sealing, so the
+ * order of receipts inside a package is not itself proof; editing
+ * a timestamp (or any sealed field) changes the head.
+ * Reproduce the 22 Dec 2026 seal from the repo alone:
+ *   node graphs/audit-v2-seal.cjs \
+ *     graphs/pancakeswap-receipts-22dec2026.json \
+ *     ceda04beb503b5d073f4858a2bbf8d69aa49cccb262e6fdbec23ff217ee1446b
  * must print verdict INTACT and that headHash.
  * Test: node --test test/audit-v2-seal.test.cjs
  */
@@ -54,12 +63,42 @@ const VERDICTS = { BLOCK: 1, QUEUE: 1, WARN: 1, ALLOW: 1 };
 const ACTIONS = { blocked: 1, override: 1, continue: 1, reject: 1, paid: 1 };
 
 /* Normalize one receipt (flat export or wrapped graph input) to the
- * canonical entry, or return null if malformed. */
+ * canonical entry, or return null if malformed. Strict: unknown
+ * fields anywhere are rejected (an added txHash/value must not ride
+ * along unhashed), and wrapper/data conflicts are rejected (a
+ * top-level BLOCK over data.verdict QUEUE must not verify). */
+const FLAT_KEYS = { verdict: 1, action: 1, override: 1, rule: 1,
+  policyVersion: 1, timestamp: 1, origin: 1, spender: 1, method: 1 };
+const WRAPPED_KEYS = { ts: 1, step: 1, rule: 1, explanation: 1, data: 1 };
+const DATA_KEYS = { action: 1, method: 1, origin: 1, override: 1,
+  policyVersion: 1, spender: 1, verdict: 1, rule: 1, timestamp: 1 };
+function onlyKeys(obj, allowed) {
+  return Object.keys(obj).every((k) => allowed[k] === 1);
+}
 function normalizeReceipt(r) {
   if (!r || typeof r !== "object" || Array.isArray(r)) return null;
-  const d = (r.data && typeof r.data === "object" && !Array.isArray(r.data)) ? r.data : r;
-  const ts = r.ts || r.timestamp || d.timestamp;
-  const rule = r.rule || d.rule;
+  const wrapped = r.data !== undefined;
+  let d, ts, rule;
+  if (wrapped) {
+    if (!onlyKeys(r, WRAPPED_KEYS)) return null;
+    d = r.data;
+    if (!d || typeof d !== "object" || Array.isArray(d)) return null;
+    if (!onlyKeys(d, DATA_KEYS)) return null;
+    ts = r.ts; rule = r.rule;
+    if (d.timestamp !== undefined && d.timestamp !== ts) return null;
+    if (d.rule !== undefined && d.rule !== rule) return null;
+    if (r.step !== undefined && r.step !== d.method &&
+        r.step !== "policy:" + d.method) return null;
+    if (r.explanation !== undefined) {
+      const canon = "Verdict " +
+        (d.verdict === "QUEUE" ? "WARN" : d.verdict) + " " + d.action;
+      const legacy = d.verdict + " " + d.action;
+      if (r.explanation !== canon && r.explanation !== legacy) return null;
+    }
+  } else {
+    if (!onlyKeys(r, FLAT_KEYS)) return null;
+    d = r; ts = r.timestamp; rule = r.rule;
+  }
   const verdict = d.verdict, action = d.action, method = d.method;
   if (typeof ts !== "string" || isNaN(Date.parse(ts))) return null;
   if (typeof rule !== "string" || !/^[A-Za-z0-9_]+$/.test(rule)) return null;
@@ -141,7 +180,9 @@ if (require.main === module) {
   const fs = require("node:fs");
   const input = JSON.parse(fs.readFileSync(process.argv[2], "utf8"));
   const receipts = Array.isArray(input) ? input : input.receipts;
-  const expectedHead = process.argv[3] || input.expectedHead || input.headHash;
+  /* Expected head from OUTSIDE the package only (argv). A head
+   * inside the package is never a fallback. */
+  const expectedHead = process.argv[3];
   const out = verifyReceipts(receipts, expectedHead);
   console.log(JSON.stringify(out, null, 2));
   if (out.verdict !== "INTACT") process.exitCode = 1;
