@@ -61,17 +61,12 @@
     <li><b>QUEUE</b> before MetaMask on a real 0.1 USDC swap</li>
   </ul>
 
-  <h2>1. Connect your wallet (optional, read-only)</h2>
-  <div class="card">
-    <p class="muted" style="margin-top:0">Optional. Shows the public address and network for context. No signature is requested on this page, and the checker below also works without connecting.</p>
-    <button class="primary" id="btn-connect" type="button">Connect wallet</button>
-    <p class="muted" id="wallet-status">No wallet connected. The checker below works without one.</p>
-  </div>
 
-  <h2>2. Enter a real request and check it</h2>
+
+
+  <h2>1. Check a request — no wallet needed</h2>
   <div class="card">
-    <p class="muted" style="margin-top:0">Type the request a site is asking your wallet for,
-       or start from an example and edit it:</p>
+    <p class="muted" style="margin-top:0">This checker works fully without connecting a wallet. Type the request a site is asking your wallet for, or start from an example and edit it:</p>
     <div>
       <button class="preset" type="button" data-preset="transfer">Small transfer</button>
       <button class="preset" type="button" data-preset="approve">Limited token approval</button>
@@ -118,7 +113,7 @@
     <pre id="r-receipt"></pre>
   </div>
 
-  <h2>3. Browser extension</h2>
+  <h2>2. Browser extension</h2>
   <div class="card">
     <p style="margin-top:0">This page checks values entered in the form. The extension applies the same
        policy rules to requests from websites before the wallet prompt opens. Requests
@@ -134,6 +129,13 @@
     </ol>
     <p class="muted">Honest note: manual install (Load unpacked) for now; Chrome may show a
        developer-mode reminder. The extension holds no keys and cannot send funds.</p>
+  </div>
+
+  <h2>3. Optional: connect your wallet (read-only)</h2>
+  <div class="card">
+    <p class="muted" style="margin-top:0">Optional. Shows the public address and network for context. No signature is requested on this page, and the checker above also works without connecting.</p>
+    <button class="primary" id="btn-connect" type="button">Connect wallet</button>
+    <p class="muted" id="wallet-status">No wallet connected. The checker above works without one.</p>
   </div>
 
   <footer>
@@ -351,7 +353,7 @@
     p.on("accountsChanged", function (accounts) {
       knownAccounts = accounts && accounts.length ? accounts : null;
       if (knownAccounts) refreshChainAndShow(knownAccounts[0]);
-      else { setStatus("Wallet disconnected. The checker below works without one.");
+      else { setStatus("Wallet disconnected. The checker above works without one.");
              $("btn-connect").textContent = "Connect wallet"; }
     });
     p.on("chainChanged", function (chainId) {
@@ -370,7 +372,7 @@
           refreshChainAndShow(accounts[0]);
         } else {
           setStatus("Detected: " + detectedNames() + ". Not connected yet — " +
-            "press Connect wallet. The checker below works without one.");
+            "press Connect wallet. The checker above works without one.");
         }
       }).catch(function () { /* stay silent; click path reports errors */ });
   }
@@ -392,7 +394,7 @@
     var c = currentCandidate();
     if (!c) {
       setStatus("No injected wallet found in this browser. Install MetaMask/Bitget, " +
-        "unlock it, reload this page, or use the checker without connecting.");
+        "unlock it, reload this page, or use the checker above without connecting.");
       return;
     }
     activeProvider = c.provider; activeName = providerLabel(c);
