@@ -9,7 +9,14 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 
-const policy = require("../docs/policy.js");
+/* docs/policy.js is a browser script under a "type":"module" package,
+ * so require() returns an empty ESM namespace; load it in a vm instead. */
+const vm = require("node:vm");
+const sandbox = { console };
+sandbox.window = sandbox; sandbox.globalThis = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(path.join(__dirname, "../docs/policy.js"), "utf8"), sandbox);
+const policy = sandbox.KiteGuardPolicy;
 const TO = "0x1111111111111111111111111111111111111111";
 const MAX_UINT256 = (2n ** 256n - 1n).toString();
 const MAX_UINT160 = (2n ** 160n - 1n).toString();
