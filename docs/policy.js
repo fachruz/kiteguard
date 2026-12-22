@@ -2,7 +2,7 @@
  * This exact file ships in two places, byte-identical:
  *   extension/policy.js  (loaded by the browser extension before injected.js)
  *   docs/policy.js       (loaded by the public try-it page)
- * test/policy-bypass.test.js and scripts/check-policy-parity.sh fail
+ * test/policy-bypass.test.cjs and scripts/check-policy-parity.sh fail
  * if the copies differ.
  * Deterministic rules decide; a model only explains.
  *

@@ -8,7 +8,7 @@ yang dijalankan halaman try-it publik.
 Ini versi paling simpel: pasang sekali, sesudah itu tidak ada tempel-tempel URI,
 tidak ada Project ID, tidak ada halaman perantara.
 
-1. Ekstrak file `kiteguard-extension-v1.0.3.zip` jadi folder `kiteguard-extension`.
+1. Ekstrak file `kiteguard-extension-v1.0.5.zip` jadi folder `kiteguard-extension`.
 2. Di Chrome PC buka `chrome://extensions`.
 3. Nyalakan **Developer mode** (saklar kanan atas).
 4. Klik **Load unpacked**, pilih folder `kiteguard-extension`.

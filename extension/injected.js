@@ -1,7 +1,7 @@
-/* KiteGuard Chrome extension v1.0.3 (policy v1.0.1, unchanged verdicts)
+/* KiteGuard Chrome extension v1.0.5 (policy v1.0.2)
  * Decisions come from policy.js (the exact same file as the public
- * try-it page, byte-identical). This file only wraps the wallet
- * provider, shows the QUEUE/BLOCK popup, and forwards or rejects.
+ * try-it page, byte-identical). This file wraps every wallet-provider entry point
+ * (request, legacy send, legacy sendAsync), shows the QUEUE/BLOCK popup, and forwards or rejects.
  * BLOCK is the default: forwarding a blocked request needs a deliberate
  * two-step override ("I understand the risk" -> second warning ->
  * "Continue anyway"). Every BLOCK, override, and QUEUE decision is
@@ -134,39 +134,94 @@
   }
 
   var wrapped = new WeakSet();
-  function wrapProvider(provider) {
-    if (!provider || typeof provider.request !== "function" || wrapped.has(provider)) return;
-    wrapped.add(provider);
-    var original = provider.request.bind(provider);
-    var guarded = function (args) {
-      var method = args && args.method;
-      if (READ_ONLY[method]) return original(args); /* unknown methods are evaluated too: policy QUEUEs them */
-      var decision = evaluate(method, args.params, location.origin);
-      if (decision.verdict === "allow") return original(args);
-      var spender = extractSpender(method, args.params);
-      return askUser(decision, spender).then(function (answer) {
-        var isBlock = decision.verdict === "block";
-        logReceipt({
-          verdict: isBlock ? "BLOCK" : "QUEUE",
-          action: answer && answer.override ? "override"
-            : answer && answer.proceed ? "continue"
-            : isBlock ? "blocked" : "reject",
-          rule: decision.rule, override: !!(answer && answer.override),
-          timestamp: new Date().toISOString(), origin: location.origin,
-          spender: spender, method: method, policyVersion: decision.policyVersion
-        });
-        if (!answer || !answer.proceed) {
-          var err = new Error("KiteGuard " + decision.verdict.toUpperCase() + ": " + decision.reason);
-          err.code = 4001;
-          throw err;
-        }
-        return original(args);
+  /* Core guard: resolves when the request may proceed to the wallet,
+   * throws a 4001 error when KiteGuard/owner stops it. ALLOW and
+   * read-only methods pass without a popup or receipt. */
+  function guard(method, params) {
+    if (READ_ONLY[method]) return Promise.resolve();
+    var decision = evaluate(method, params, location.origin);
+    if (decision.verdict === "allow") return Promise.resolve();
+    var spender = extractSpender(method, params);
+    return askUser(decision, spender).then(function (answer) {
+      var isBlock = decision.verdict === "block";
+      logReceipt({
+        verdict: isBlock ? "BLOCK" : "QUEUE",
+        action: answer && answer.override ? "override"
+          : answer && answer.proceed ? "continue"
+          : isBlock ? "blocked" : "reject",
+        rule: decision.rule, override: !!(answer && answer.override),
+        timestamp: new Date().toISOString(), origin: location.origin,
+        spender: spender, method: method, policyVersion: decision.policyVersion
       });
-    };
-    try { provider.request = guarded; }
+      if (!answer || !answer.proceed) {
+        var err = new Error("KiteGuard " + decision.verdict.toUpperCase() + ": " + decision.reason);
+        err.code = 4001;
+        throw err;
+      }
+    });
+  }
+  function guardAll(requests) {
+    var chain = Promise.resolve();
+    requests.forEach(function (r) {
+      chain = chain.then(function () { return guard(r && r.method, r && r.params); });
+    });
+    return chain;
+  }
+  function define(provider, name, value) {
+    try { provider[name] = value; }
     catch (e) {
-      try { Object.defineProperty(provider, "request", { value: guarded, writable: true, configurable: true }); }
+      try { Object.defineProperty(provider, name, { value: value, writable: true, configurable: true }); }
       catch (e2) { /* locked provider: cannot guard from here */ }
+    }
+  }
+  function wrapProvider(provider) {
+    if (!provider || wrapped.has(provider)) return;
+    if (typeof provider.request !== "function" &&
+        typeof provider.send !== "function" &&
+        typeof provider.sendAsync !== "function") return;
+    wrapped.add(provider);
+    if (typeof provider.request === "function") {
+      var original = provider.request.bind(provider);
+      define(provider, "request", function (args) {
+        return guard(args && args.method, args && args.params)
+          .then(function () { return original(args); });
+      });
+    }
+    /* Legacy MetaMask entry points. Sites could otherwise call
+     * send({method:"eth_sendTransaction"}) or
+     * sendAsync({method:"eth_sign"}, cb) and skip the popup entirely
+     * (external review, 22 Dec 2026). Same policy, popup, receipt. */
+    if (typeof provider.send === "function") {
+      var originalSend = provider.send.bind(provider);
+      define(provider, "send", function (payload, callback) {
+        var requests, isStringForm = typeof payload === "string";
+        if (isStringForm) requests = [{ method: payload, params: callback }];
+        else requests = Array.isArray(payload) ? payload : [payload];
+        var allReadOnly = requests.every(function (r) { return READ_ONLY[r && r.method]; });
+        if (allReadOnly) return originalSend(payload, callback);
+        var guarded = guardAll(requests).then(function () {
+          return originalSend(payload, callback);
+        });
+        if (!isStringForm && typeof callback === "function") {
+          guarded.catch(function (err) { callback(err, null); });
+          return undefined;
+        }
+        return guarded;
+      });
+    }
+    if (typeof provider.sendAsync === "function") {
+      var originalSendAsync = provider.sendAsync.bind(provider);
+      define(provider, "sendAsync", function (payload, callback) {
+        var requests = Array.isArray(payload) ? payload : [payload];
+        var allReadOnly = requests.every(function (r) { return READ_ONLY[r && r.method]; });
+        if (allReadOnly) return originalSendAsync(payload, callback);
+        guardAll(requests).then(function () {
+          originalSendAsync(payload, callback);
+        }).catch(function (err) {
+          if (typeof callback === "function") callback(err, null);
+        });
+        return undefined;
+      });
     }
   }
 

@@ -1,9 +1,12 @@
-/* KiteGuard background service worker v1.0.3.
+/* KiteGuard background service worker v1.0.5.
  * Only job: validate receipt messages from our own content-script bridge
  * and append them to chrome.storage.local. It accepts no commands, moves
  * no funds, holds no keys, and sends nothing to any server. A page script
- * can at most forge a history entry in the user's own browser; strict
- * shape validation + caps keep that harmless and bounded. */
+ * can at most forge a history entry for its OWN origin in the user's
+ * own browser (injected.js shares the page MAIN world, so no secret
+ * can separate it from page scripts); sender-origin matching, fresh
+ * timestamps, known policy versions, strict shape validation + caps
+ * keep that bounded. Forged or real, a receipt triggers no action. */
 "use strict";
 var KEY = "kiteguard.receipts.v1";
 var MAX = 500;
@@ -39,6 +42,15 @@ function handleMessage(msg, sender, storage, done) {
   if (!sender || sender.id !== chrome.runtime.id || !sender.tab) { done({ ok: false, error: "bad-sender" }); return false; }
   var receipt = validateReceipt(msg.receipt);
   if (!receipt) { done({ ok: false, error: "bad-receipt" }); return false; }
+  /* The receipt origin must be the origin of the tab that sent it:
+   * a page cannot plant receipts pretending to come from another site. */
+  var senderOrigin = null;
+  try { senderOrigin = new URL(sender.url).origin; } catch (e) {}
+  if (!senderOrigin || senderOrigin !== receipt.origin) { done({ ok: false, error: "origin-mismatch" }); return false; }
+  /* Fresh only: no backdated or future-dated planting. */
+  var ageMs = Date.now() - Date.parse(receipt.timestamp);
+  if (!(ageMs >= -60000 && ageMs <= 10 * 60 * 1000)) { done({ ok: false, error: "stale-receipt" }); return false; }
+  if (!/^1\.0\.[0-9]+$/.test(receipt.policyVersion)) { done({ ok: false, error: "bad-policy-version" }); return false; }
   storage.get(KEY, function (data) {
     var list = data && Array.isArray(data[KEY]) ? data[KEY] : [];
     list.push(receipt);

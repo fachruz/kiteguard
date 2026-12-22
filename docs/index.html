@@ -59,7 +59,7 @@
        the browser extension loads
        <a href="https://github.com/fachruz/kiteguard/blob/main/extension/policy.js"><code>extension/policy.js</code></a>.
        The two files are byte-identical (policy v1.0.2), SHA-256:<br>
-       <code class="hash">95214d682612ac0f5f9b7fe727df15e3d1d98d070e2c145dedb06e52e5306471</code><br>
+       <code class="hash">a32e7b80afbed0e1a6c53282238d8d86d5b1e5e9bd807a51c2d4ddb718623f47</code><br>
        <span class="muted">The form below builds a real EIP-1193 request (the same
        shape a website sends a wallet) and that shared policy file decodes and
        decides it. Every verdict names the rule that fired. One disclosed
@@ -70,7 +70,7 @@
 
   <ul class="chips">
     <li><b>2</b> SERV Graphs live on OpenServ</li>
-    <li><b>44/44</b> audit-graph tests</li>
+    <li><b>45/45</b> compiled TypeScript tests, plus extension/audit .cjs tests in the same <code>npm test</code></li>
     <li><b>0.001 USDC</b> real x402 payment</li>
     <li><b>QUEUE</b> before MetaMask on a real 0.1 USDC swap</li>
   </ul>
@@ -165,7 +165,7 @@
     </ol>
     <p class="muted">Honest note: manual install (Load unpacked) for now; Chrome may show a
        developer-mode reminder.</p>
-    <p class="muted">Extension v1.0.4 (policy v1.0.2: read-only provider-state methods no longer QUEUE): a BLOCK
+    <p class="muted">Extension v1.0.5 (policy v1.0.2; legacy send/sendAsync guarded too, after external review found them unguarded): a BLOCK
        popup's main button still closes without forwarding. Continuing past a
        BLOCK is a deliberate two-step override — "I understand the risk", a
        second warning naming the spender, then "Continue anyway". Every BLOCK,

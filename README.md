@@ -15,7 +15,7 @@ or **BLOCK**. Code decides; a model only explains.
   empty/test wallet.
 - **One shared policy**: `docs/policy.js` and `extension/policy.js` are
   byte-identical (policy v1.0.2);
-  `scripts/check-policy-parity.sh` and `test/policy-bypass.test.js` fail
+  `scripts/check-policy-parity.sh` and `test/policy-bypass.test.cjs` fail
   if they ever differ, and the tests pin the bypass cases (Permit2 nested
   allowances, DAI-style `allowed:true`, `increaseAllowance`,
   `wallet_sendCalls` batches, `eth_signTransaction`, unknown methods).
@@ -120,7 +120,9 @@ insert, or reorder any receipt after the fact and verification
 fails at that node — a `BLOCK` cannot be quietly rewritten into an
 `ALLOW`. Pin the head hash anywhere public and the whole trail
 behind it is tamper-evident, checkable by anyone holding the
-receipts, with no trust in the agent.
+receipts — no trust in the agent needed after the head hash is
+published (before that, the seal proves nothing about receipts
+that were never committed to).
 
 **Both graphs run live on OpenServ.** Graph 2, the audit graph
 (`gr_6380f03e885a249e`), verified the poisoned-listing trail on

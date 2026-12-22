@@ -63,7 +63,7 @@
     "repoFunction": "sealExtensionReceipts in src/audit-graph.ts",
     "knownPackageHeadHash": "ceda04beb503b5d073f4858a2bbf8d69aa49cccb262e6fdbec23ff217ee1446b",
     "note": "Dated note, updated 2026-12-22: the ae03d58e... head was produced by this graph's original platform-generated seal script in a run earlier on 22 Dec 2026, before format alignment. Later that day the seal script here was aligned and produced ceda04be..., and sealing moved to audit graph v2 (gr_206a5109c0b617fb), whose verified run 948ae3e8 returned INTACT with head ceda04beb503b5d073f4858a2bbf8d69aa49cccb262e6fdbec23ff217ee1446b matching the local canonical seal. The ae03d58e head is historical, not a contradiction.",
-    "supersededBy": "graphs/kiteguard-audit-v2.graph.json + graphs/audit-v2-seal.js"
+    "supersededBy": "graphs/kiteguard-audit-v2.graph.json + graphs/audit-v2-seal.cjs"
   },
   "status": "Superseded for receipt sealing on 2026-12-22 by audit graph v2 (gr_206a5109c0b617fb, graphs/kiteguard-audit-v2.graph.json). This graph remains as the first audit graph; its DECISION node fails with platform HTTP 402 and cannot be retyped via the console UI."
 }
