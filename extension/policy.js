@@ -2,8 +2,8 @@
  * This exact file ships in two places, byte-identical:
  *   extension/policy.js  (loaded by the browser extension before injected.js)
  *   docs/policy.js       (loaded by the public try-it page)
- * The try-it page displays this file's SHA-256 so anyone can verify the copy
- * is identical. Deterministic rules decide; a model only explains.
+ * CI (.github/workflows/policy-parity.yml) fails if the copies differ.
+ * Deterministic rules decide; a model only explains.
  *
  * evaluate(method, params, origin, opts)
  *   method/params: a real EIP-1193 request, exactly as a website sends it.
@@ -14,15 +14,46 @@
  * Returns { verdict: "allow"|"queue"|"block", rule, title, reason, lines,
  *           policyVersion, forwarded }.
  * forwarded: "wallet" (ALLOW), "owner" (QUEUE: waits), "prevented" (BLOCK).
+ *
+ * v1.0.1 (22 Dec 2026): closes five bypasses found in external review —
+ * Permit2 max uint160 allowance nested in details, DAI-style permit with
+ * allowed:true, increaseAllowance with a max value, unlimited approval
+ * inside wallet_sendCalls, and eth_signTransaction falling through to
+ * read-only ALLOW. Unknown methods now QUEUE; only an explicit read-only
+ * allowlist auto-allows.
  */
 (function (global) {
   "use strict";
-  var POLICY_VERSION = "1.0.0";
+  var POLICY_VERSION = "1.0.1";
   var UNLIMITED = (1n << 200n);
+  var UINT160_MAX = (1n << 160n) - 1n;
+  var READ_ONLY = {
+    eth_accounts: 1, eth_blockNumber: 1, eth_call: 1, eth_chainId: 1,
+    eth_coinbase: 1, eth_createAccessList: 1, eth_estimateGas: 1,
+    eth_feeHistory: 1, eth_gasPrice: 1, eth_getBalance: 1,
+    eth_getBlockByHash: 1, eth_getBlockByNumber: 1,
+    eth_getBlockReceipts: 1, eth_getBlockTransactionCountByHash: 1,
+    eth_getBlockTransactionCountByNumber: 1, eth_getCode: 1,
+    eth_getFilterChanges: 1, eth_getFilterLogs: 1, eth_getLogs: 1,
+    eth_getProof: 1, eth_getStorageAt: 1, eth_getTransactionByBlockHashAndIndex: 1,
+    eth_getTransactionByBlockNumberAndIndex: 1, eth_getTransactionByHash: 1,
+    eth_getTransactionCount: 1, eth_getTransactionReceipt: 1,
+    eth_getUncleByBlockHashAndIndex: 1, eth_getUncleByBlockNumberAndIndex: 1,
+    eth_getUncleCountByBlockHash: 1, eth_getUncleCountByBlockNumber: 1,
+    eth_maxPriorityFeePerGas: 1, eth_newBlockFilter: 1, eth_newFilter: 1,
+    eth_newPendingTransactionFilter: 1, eth_protocolVersion: 1,
+    eth_simulateV1: 1, eth_syncing: 1, eth_uninstallFilter: 1,
+    net_listening: 1, net_peerCount: 1, net_version: 1,
+    wallet_getCapabilities: 1, wallet_getPermissions: 1,
+    web3_clientVersion: 1, web3_sha3: 1
+  };
   var GUARDED = {
-    eth_sendTransaction: 1, eth_sign: 1, personal_sign: 1,
-    eth_signTypedData: 1, eth_signTypedData_v3: 1, eth_signTypedData_v4: 1,
-    wallet_sendCalls: 1
+    eth_sendTransaction: 1, eth_sign: 1, eth_signTransaction: 1,
+    personal_sign: 1, eth_signTypedData: 1, eth_signTypedData_v3: 1,
+    eth_signTypedData_v4: 1, wallet_sendCalls: 1,
+    eth_requestAccounts: 1, wallet_requestPermissions: 1,
+    wallet_switchEthereumChain: 1, wallet_addEthereumChain: 1,
+    wallet_watchAsset: 1, wallet_sendTransaction: 1
   };
 
   function shortAddr(a) {
@@ -60,129 +91,206 @@
   function out(verdict, rule, reason, lines) {
     return {
       verdict: verdict, rule: rule,
-      title: verdict === "block" ? "BLOCK — Berhenti"
-           : verdict === "queue" ? "QUEUE — Tunggu kamu" : "ALLOW",
+      title: verdict === "block" ? "BLOCK — Stop"
+           : verdict === "queue" ? "QUEUE — Wait for you" : "ALLOW",
       reason: reason, lines: lines, policyVersion: POLICY_VERSION,
       forwarded: verdict === "allow" ? "wallet"
                : verdict === "queue" ? "owner" : "prevented"
     };
   }
+  function isUnlimitedAmount(n) { return n >= UNLIMITED || n >= UINT160_MAX; }
 
   function evaluate(method, params, origin, opts) {
     params = Array.isArray(params) ? params : [];
     opts = opts || {};
     var cap = (opts.capUsd != null && opts.capUsd > 0) ? Number(opts.capUsd) : null;
     var amt = (opts.amountUsd != null && opts.amountUsd >= 0) ? Number(opts.amountUsd) : null;
-    var lines = ["Situs: " + (origin || ""), "Metode: " + method];
-    if (amt != null) lines.push("Nilai USD: $" + amt + (cap != null ? " (cap $" + cap + ")" : ""));
+    var lines = ["Site: " + (origin || ""), "Method: " + method];
+    if (amt != null) lines.push("USD value (policy input): $" + amt + (cap != null ? " (cap $" + cap + ")" : ""));
+
+    if (READ_ONLY[method]) return out("allow", "R_READ_ONLY", "", lines);
 
     if (method === "eth_sign") {
       return out("block", "R_HASH_SIGN",
-        "eth_sign meminta tanda tangan hash yang tidak terbaca. Kamu tidak bisa melihat apa yang kamu setujui, jadi KiteGuard tidak meneruskannya ke wallet.", lines);
+        "eth_sign asks for a signature over an unreadable hash. You cannot see what you would be approving, so KiteGuard does not forward it to the wallet.", lines);
+    }
+    if (method === "eth_signTransaction") {
+      return out("block", "R_SIGN_TRANSACTION",
+        "eth_signTransaction asks the wallet to sign a transaction outside the normal send flow. Signing is not read-only, so KiteGuard does not forward it.", lines);
+    }
+    if (method === "eth_requestAccounts" || method === "wallet_requestPermissions") {
+      return out("queue", "R_CONNECT_REVIEW",
+        "This site asks to connect to your wallet. Continue only if you started this yourself.", lines);
+    }
+    if (method === "wallet_switchEthereumChain" || method === "wallet_addEthereumChain" ||
+        method === "wallet_watchAsset") {
+      return out("queue", "R_WALLET_SETTING_REVIEW",
+        "This site asks to change a wallet setting (network or watched asset). Continue only if you expected this.", lines);
     }
 
-    if (method === "eth_sendTransaction") {
+    if (method === "wallet_sendCalls") {
+      var batch = params[0] || {};
+      var calls = Array.isArray(batch.calls) ? batch.calls
+                : (Array.isArray(params[0]) ? params[0] : []);
+      lines.push("Batch: " + calls.length + " call(s), decoded one by one");
+      var worst = null;
+      for (var i = 0; i < calls.length; i++) {
+        var sub = evaluate("eth_sendTransaction", [calls[i] || {}], origin, opts);
+        lines.push("Call " + (i + 1) + ": " + sub.verdict.toUpperCase() + " by " + sub.rule);
+        if (sub.verdict === "block") {
+          return out("block", sub.rule,
+            "Call " + (i + 1) + " of this batch is blocked: " + sub.reason, lines);
+        }
+        if (sub.verdict === "queue") worst = sub;
+      }
+      return out("queue", "R_BATCH_REVIEW",
+        "This site asks for a batch of transactions (wallet_sendCalls)" +
+        (calls.length ? "" : " with no decodable calls") +
+        ". Continue only if you started this yourself.", lines);
+    }
+
+    if (method === "eth_sendTransaction" || method === "wallet_sendTransaction") {
       var tx = params[0] || {};
       var data = String(tx.data || tx.input || "0x");
       var sel = data.slice(0, 10).toLowerCase();
-      lines.push("Tujuan: " + shortAddr(tx.to || "(kontrak baru)"));
-      lines.push("Nilai native: " + weiToNative(tx.value) + " (satuan jaringan aktif)");
+      lines.push("Destination: " + shortAddr(tx.to || "(new contract)"));
+      lines.push("Native value: " + weiToNative(tx.value) + " (active network unit)");
 
-      if (sel === "0x095ea7b3") { /* approve(spender, amount) */
+      if (sel === "0x095ea7b3" || sel === "0x39509351") {
         var spender = addrWord(data, 0), amount = word(data, 1);
-        lines.push("Jenis: approve token ke " + shortAddr(spender));
-        if (amount >= UNLIMITED) {
+        var kind = sel === "0x095ea7b3" ? "token approval" : "increaseAllowance";
+        lines.push("Type: " + kind + " to " + shortAddr(spender));
+        if (isUnlimitedAmount(amount)) {
           return out("block", "R_UNLIMITED_APPROVAL",
-            "Approval tanpa batas jumlah ke " + shortAddr(spender) + ". Sekali disetujui, pihak itu bisa mengambil tokenmu kapan saja. Tidak diteruskan ke wallet.", lines);
+            "An approval with no amount limit to " + shortAddr(spender) + ". Once approved, that party could take your tokens at any time. Not forwarded to the wallet.", lines);
         }
         if (cap != null && amt != null && amt > cap) {
           return out("block", "R_PER_TX_CAP",
-            "Approval $" + amt + " melewati cap per transaksi $" + cap + ". Tidak diteruskan ke wallet.", lines);
+            "Approval of $" + amt + " exceeds your per-transaction cap of $" + cap + ". Not forwarded to the wallet.", lines);
         }
         return out("queue", "R_APPROVAL_REVIEW",
-          "Approval token terbatas ke " + shortAddr(spender) + ". Pastikan ini memang DEX/kontrak yang kamu tuju, lalu lanjut.", lines);
+          "A limited " + kind + " to " + shortAddr(spender) + ". Check this is really the DEX/contract you meant, then continue.", lines);
       }
-      if (sel === "0xa22cb465") { /* setApprovalForAll(operator, approved) */
+      if (sel === "0xa457c2d7") {
+        lines.push("Type: decreaseAllowance to " + shortAddr(addrWord(data, 0)));
+        return out("queue", "R_REVOKE_REVIEW",
+          "Reducing an existing approval (decreaseAllowance). This moves in the safe direction.", lines);
+      }
+      if (sel === "0x87517c45") {
+        var p2spender = addrWord(data, 1), p2amount = word(data, 2);
+        lines.push("Type: Permit2 approval to " + shortAddr(p2spender));
+        if (isUnlimitedAmount(p2amount)) {
+          return out("block", "R_UNLIMITED_APPROVAL",
+            "A Permit2 approval at the maximum uint160 amount to " + shortAddr(p2spender) + " — effectively no limit. Not forwarded to the wallet.", lines);
+        }
+        return out("queue", "R_APPROVAL_REVIEW",
+          "A limited Permit2 approval to " + shortAddr(p2spender) + ". Check this is really the contract you meant, then continue.", lines);
+      }
+      if (sel === "0xd505accf") {
+        var permitSpender = addrWord(data, 1), permitValue = word(data, 2);
+        lines.push("Type: on-chain permit to " + shortAddr(permitSpender));
+        if (isUnlimitedAmount(permitValue)) {
+          return out("block", "R_UNLIMITED_PERMIT",
+            "An on-chain permit with no amount limit to " + shortAddr(permitSpender) + ". Not forwarded to the wallet.", lines);
+        }
+        return out("queue", "R_PERMIT_REVIEW",
+          "A limited on-chain permit to " + shortAddr(permitSpender) + ". Continue only if you started this yourself.", lines);
+      }
+      if (sel === "0xa22cb465") {
         var op = addrWord(data, 0), approved = word(data, 1) !== 0n;
-        lines.push("Jenis: setApprovalForAll ke " + shortAddr(op));
+        lines.push("Type: setApprovalForAll to " + shortAddr(op));
         if (approved) {
           return out("block", "R_SET_APPROVAL_FOR_ALL",
-            "setApprovalForAll memberi " + shortAddr(op) + " kuasa atas SEMUA NFT/token koleksi ini. Tidak diteruskan ke wallet.", lines);
+            "setApprovalForAll gives " + shortAddr(op) + " control over ALL NFTs/tokens in this collection. Not forwarded to the wallet.", lines);
         }
         return out("queue", "R_REVOKE_REVIEW",
-          "Mencabut approval semua (setApprovalForAll = false) ke " + shortAddr(op) + ". Ini arah aman.", lines);
+          "Revoking a blanket approval (setApprovalForAll = false) for " + shortAddr(op) + ". This moves in the safe direction.", lines);
       }
       if (sel === "0xa9059cbb" || sel === "0x23b872dd") {
-        lines.push("Jenis: transfer token");
+        var rawAmount = sel === "0xa9059cbb" ? word(data, 1) : word(data, 2);
+        lines.push("Type: token transfer, raw amount " + rawAmount.toString() + " (smallest token unit)");
         if (cap != null && amt != null && amt > cap) {
           return out("block", "R_PER_TX_CAP",
-            "Transfer $" + amt + " melewati cap per transaksi $" + cap + ". Tidak diteruskan ke wallet.", lines);
+            "Transfer of $" + amt + " exceeds your per-transaction cap of $" + cap + ". Not forwarded to the wallet.", lines);
         }
         if (cap != null && amt != null) {
           return out("allow", "R_WITHIN_CAP",
-            "Transfer $" + amt + " di dalam cap $" + cap + " dan tidak kena aturan blokir.", lines);
+            "Transfer of $" + amt + " is within your $" + cap + " cap and hits no blocking rule.", lines);
         }
         return out("queue", "R_TRANSFER_REVIEW",
-          "Transfer token keluar dari wallet-mu. Cek tujuan dan jumlah di popup wallet sesudah ini.", lines);
+          "A token transfer out of your wallet. Check the destination and amount in the wallet popup after this.", lines);
       }
       if (data.length > 2) {
-        lines.push("Jenis: panggilan kontrak (" + sel + ")");
+        lines.push("Type: contract call (" + sel + ")");
         return out("queue", "R_CONTRACT_CALL_REVIEW",
-          "Transaksi dari situs ini. Kalau ini memang swap/transfer yang barusan kamu klik, lanjut ke wallet.", lines);
+          "A transaction from this site. If this is the swap/transfer you just clicked, continue to the wallet.", lines);
       }
-      /* plain native transfer */
       if (cap != null && amt != null && amt > cap) {
         return out("block", "R_PER_TX_CAP",
-          "Transfer $" + amt + " melewati cap per transaksi $" + cap + ". Tidak diteruskan ke wallet.", lines);
+          "Transfer of $" + amt + " exceeds your per-transaction cap of $" + cap + ". Not forwarded to the wallet.", lines);
       }
       if (cap != null && amt != null) {
         return out("allow", "R_WITHIN_CAP",
-          "Transfer $" + amt + " di dalam cap $" + cap + " dan tidak kena aturan blokir.", lines);
+          "Transfer of $" + amt + " is within your $" + cap + " cap and hits no blocking rule.", lines);
       }
       return out("queue", "R_TRANSFER_REVIEW",
-        "Transaksi dari situs ini. Kalau ini memang transfer yang barusan kamu klik, lanjut ke wallet.", lines);
+        "A transaction from this site. If this is the transfer you just clicked, continue to the wallet.", lines);
     }
 
     if (method === "personal_sign") {
       var msg = hexToText(params[0]);
-      lines.push("Isi pesan: " + (msg.length > 220 ? msg.slice(0, 220) + "…" : msg));
+      lines.push("Message: " + (msg.length > 220 ? msg.slice(0, 220) + "…" : msg));
       return out("queue", "R_SIGN_REVIEW",
-        "Situs meminta tanda tangan pesan. Baca isinya di atas — jangan lanjut kalau ada kata approve/permit/transfer yang tidak kamu kenali.", lines);
+        "This site asks for a message signature. Read the message above — do not continue if it mentions approve/permit/transfer in a way you do not recognise.", lines);
     }
 
     if (method.indexOf("eth_signTypedData") === 0) {
       var raw = params[1];
       var text = typeof raw === "string" ? raw : JSON.stringify(raw || {});
-      var unlimited = false, spender2 = "", permitAmt = null;
+      var unlimited = false, daiAllowed = false, spender2 = "";
       try {
         var parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
         var m = (parsed && parsed.message) || {};
-        var a = m.value != null ? m.value : m.amount;
-        if (a != null && BigInt(String(a)) >= UNLIMITED) unlimited = true;
         spender2 = m.spender || "";
-      } catch (e) { /* parse gagal -> tetap QUEUE di bawah */ }
+        (function walk(node) {
+          if (!node || typeof node !== "object") return;
+          if (Array.isArray(node)) { node.forEach(walk); return; }
+          Object.keys(node).forEach(function (k) {
+            var v = node[k];
+            if (k === "allowed" && v === true) daiAllowed = true;
+            if ((k === "amount" || k === "value" || k === "allowance") &&
+                (typeof v === "string" || typeof v === "number")) {
+              try { if (isUnlimitedAmount(BigInt(String(v)))) unlimited = true; }
+              catch (e) { /* non-numeric amount field: ignore */ }
+            }
+            if (k === "spender" && typeof v === "string" && !spender2) spender2 = v;
+            walk(v);
+          });
+        })(m);
+      } catch (e) { /* unparseable typed data still QUEUEs below */ }
+      if (daiAllowed) {
+        return out("block", "R_UNLIMITED_PERMIT",
+          "A DAI-style permit with allowed: true" + (spender2 ? " for " + shortAddr(spender2) : "") + " — that is an unlimited allowance in disguise. Not forwarded to the wallet.", lines);
+      }
       if (unlimited) {
         return out("block", "R_UNLIMITED_PERMIT",
-          "Permit tanda tangan tanpa batas jumlah" + (spender2 ? " ke " + shortAddr(spender2) : "") + ". Ini bisa mengambil token tanpa transaksi on-chain. Tidak diteruskan ke wallet.", lines);
+          "A signed permit with no amount limit" + (spender2 ? " to " + shortAddr(spender2) : "") + " (including Permit2-style nested allowances). This can move tokens without an on-chain approval transaction. Not forwarded to the wallet.", lines);
       }
       if (cap != null && amt != null && amt > cap) {
         return out("block", "R_PER_TX_CAP",
-          "Permit $" + amt + " melewati cap per transaksi $" + cap + ". Tidak diteruskan ke wallet.", lines);
+          "Permit of $" + amt + " exceeds your per-transaction cap of $" + cap + ". Not forwarded to the wallet.", lines);
       }
       lines.push("Data: " + (text.length > 220 ? text.slice(0, 220) + "…" : text));
       return out("queue", "R_PERMIT_REVIEW",
-        "Situs meminta tanda tangan typed-data (bisa berupa permit/izin token). Lanjut hanya kalau ini langkah swap yang kamu mulai sendiri.", lines);
+        "This site asks for a typed-data signature (possibly a token permit). Continue only if this is a swap step you started yourself.", lines);
     }
 
-    if (method === "wallet_sendCalls") {
-      return out("queue", "R_BATCH_REVIEW",
-        "Situs meminta batch transaksi (wallet_sendCalls). Lanjut hanya kalau kamu yang memulainya.", lines);
-    }
-
-    return out("allow", "R_READ_ONLY", "", lines);
+    return out("queue", "R_UNKNOWN_METHOD",
+      "KiteGuard does not recognise method \"" + method + "\", so it does not auto-allow it. Continue only if you started this yourself.", lines);
   }
 
-  var api = { POLICY_VERSION: POLICY_VERSION, GUARDED: GUARDED, evaluate: evaluate };
+  var api = { POLICY_VERSION: POLICY_VERSION, GUARDED: GUARDED,
+              READ_ONLY: READ_ONLY, evaluate: evaluate };
   global.KiteGuardPolicy = api;
   if (typeof module !== "undefined" && module.exports) module.exports = api;
 })(typeof window !== "undefined" ? window : globalThis);

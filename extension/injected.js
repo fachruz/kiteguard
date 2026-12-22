@@ -1,22 +1,22 @@
-/* KiteGuard Chrome extension prototype v0.2.0
- * Keputusan diambil policy.js (file yang sama persis dengan halaman try-it
- * publik, byte-identical). File ini hanya: membungkus provider wallet,
- * menampilkan popup QUEUE/BLOCK, meneruskan atau menolak permintaan.
- * Tidak ada kunci, tidak ada pengiriman dana oleh ekstensi ini.
+/* KiteGuard Chrome extension prototype v0.2.1
+ * Decisions come from policy.js (the exact same file as the public
+ * try-it page, byte-identical). This file only wraps the wallet
+ * provider, shows the QUEUE/BLOCK popup, and forwards or rejects.
+ * No keys, and the extension itself never sends funds.
  */
 (function () {
   "use strict";
   if (window.__kiteguardInstalled) return;
   window.__kiteguardInstalled = true;
   var policy = window.KiteGuardPolicy;
-  if (!policy) return; /* policy.js harus dimuat lebih dulu (manifest) */
-  var GUARDED = policy.GUARDED;
+  if (!policy) return; /* policy.js must load first (manifest) */
+  var READ_ONLY = policy.READ_ONLY || {};
   function evaluate(method, params, origin) {
     return policy.evaluate(method, params, origin);
   }
   window.__kiteguardEvaluate = evaluate;
 
-  /* Popup overlay (shadow DOM supaya CSS situs tidak mengganggu) */
+  /* Popup overlay */
   function askUser(decision) {
     return new Promise(function (resolve) {
       var host = document.createElement("div");
@@ -31,7 +31,7 @@
       p.textContent = decision.reason;
       p.style.cssText = "font-size:14px;line-height:1.5;margin:10px 0";
       var pre = document.createElement("div");
-      pre.textContent = decision.lines.join("\n") + "\nAturan: " + decision.rule + " · policy v" + decision.policyVersion;
+      pre.textContent = decision.lines.join("\n") + "\nRule: " + decision.rule + " · policy v" + decision.policyVersion;
       pre.style.cssText = "font-size:12px;white-space:pre-wrap;word-break:break-all;background:#f3f4f6;border-radius:10px;padding:10px;margin:0 0 14px";
       var row = document.createElement("div");
       row.style.cssText = "display:flex;gap:10px;justify-content:flex-end";
@@ -43,10 +43,10 @@
         return b;
       }
       if (isBlock) {
-        row.appendChild(btn("Tutup — jangan teruskan", "#c81e1e", false));
+        row.appendChild(btn("Close — do not forward", "#c81e1e", false));
       } else {
-        row.appendChild(btn("Tolak", "#6b7280", false));
-        row.appendChild(btn("Lanjut ke wallet", "#15803d", true));
+        row.appendChild(btn("Reject", "#6b7280", false));
+        row.appendChild(btn("Continue to wallet", "#15803d", true));
       }
       card.appendChild(h); card.appendChild(p); card.appendChild(pre); card.appendChild(row);
       host.appendChild(card);
@@ -61,7 +61,7 @@
     var original = provider.request.bind(provider);
     var guarded = function (args) {
       var method = args && args.method;
-      if (!GUARDED[method]) return original(args);
+      if (READ_ONLY[method]) return original(args); /* unknown methods are evaluated too: policy QUEUEs them */
       var decision = evaluate(method, args.params, location.origin);
       if (decision.verdict === "allow") return original(args);
       return askUser(decision).then(function (proceed) {
@@ -76,7 +76,7 @@
     try { provider.request = guarded; }
     catch (e) {
       try { Object.defineProperty(provider, "request", { value: guarded, writable: true, configurable: true }); }
-      catch (e2) { /* provider terkunci — tidak bisa dijaga dari sini */ }
+      catch (e2) { /* locked provider: cannot guard from here */ }
     }
   }
 

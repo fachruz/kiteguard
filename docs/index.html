@@ -58,8 +58,8 @@
        <a href="https://github.com/fachruz/kiteguard/blob/main/docs/policy.js"><code>docs/policy.js</code></a>;
        the browser extension loads
        <a href="https://github.com/fachruz/kiteguard/blob/main/extension/policy.js"><code>extension/policy.js</code></a>.
-       The two files are byte-identical (policy v1.0.0), SHA-256:<br>
-       <code class="hash">5d51f24c66642174139fb9b164d9702e0307e4e5406e33d2a5d0727d685c14f9</code><br>
+       The two files are byte-identical (policy v1.0.1), SHA-256:<br>
+       <code class="hash">a04b554b6086cfd49bc54be61c271a4cac00e08803bae4d873b623a1c2d72ae6</code><br>
        <span class="muted">The form below builds a real EIP-1193 request (the same
        shape a website sends a wallet) and that shared policy file decodes and
        decides it. Every verdict names the rule that fired. One disclosed
@@ -137,12 +137,16 @@
        The extension is for anyone who wants to verify interception locally: it
        applies the same <code>policy.js</code> to requests from websites before
        the wallet prompt opens.</p>
-    <p class="muted"><b>What it can do, stated plainly:</b> the manifest requests
-       <b>no permissions</b> (<code>permissions</code> field is absent). It registers
-       one content script matching <code>http://*/*</code> and <code>https://*/*</code>
-       in the page's MAIN world at document_start, so it can wrap the wallet
-       provider and show its popup before the wallet. It holds no keys, cannot
-       send funds, and makes no network calls. Source:
+    <p class="muted"><b>What it can do, stated plainly:</b> the manifest has no
+       <code>permissions</code> field, but that does <b>not</b> mean no access.
+       It registers one content script matching <code>http://*/*</code> and
+       <code>https://*/*</code> in the page's MAIN world at document_start —
+       that broad scope is exactly what lets it wrap the wallet provider on
+       any site and show its popup before the wallet prompt. In other words
+       it can see and hold wallet requests on every site you visit with that
+       profile, which is why the throwaway-profile advice below matters.
+       It holds no keys, cannot send funds by itself, and makes no network
+       calls. Source:
        <a href="https://github.com/fachruz/kiteguard/tree/main/extension">github.com/fachruz/kiteguard/tree/main/extension</a>
        (<code>policy.js</code>, <code>injected.js</code>, <code>manifest.json</code> — read them first).</p>
     <p class="muted"><b>If you test it:</b> use a throwaway browser profile with an
@@ -161,8 +165,11 @@
 
   <footer>
     <p><b>Honest limits.</b> Checks on this page sign nothing; full protection needs the
-       extension. No external user has run it yet, and no ALLOW transaction has landed
-       on-chain through the extension — those are the next proofs being sought.
+       extension. No external user has run it yet. Note the extension cannot auto-ALLOW a
+       transfer or swap today — without a USD value it QUEUEs for the owner —
+       so the next proof being sought is QUEUE → owner clicks Continue →
+       transaction lands on-chain with a verifiable hash, plus a second
+       person running it.
        The $40 BLOCK in earlier material was a test request, not a completed payment.
        On a real 0.1 USDC swap the KiteGuard QUEUE popup appeared first, the owner clicked
        continue, then MetaMask failed the transaction for insufficient gas; it did not land.</p>
@@ -215,8 +222,10 @@
           .map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
         return { method: "personal_sign", params: [hex, EXAMPLE_TO] };
       }
-      default: /* transfer */
-        return { method: "eth_sendTransaction", params: [{ to: to, value: "0x0", data: "0x" }] };
+      default: /* token transfer: amount encoded in 6-decimal token units,
+                  so a $5 example really carries 5,000,000 raw units */
+        return { method: "eth_sendTransaction", params: [{ to: to, value: "0x0",
+          data: "0xa9059cbb" + addrWord(to) + uintWord(units) }] };
     }
   }
 

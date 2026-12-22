@@ -1,9 +1,39 @@
-# KiteGuard — a shopping agent with a chaperone
+# KiteGuard — payment request checker
+
+**Try it (no wallet needed):** https://fachruz.github.io/kiteguard/
+
+KiteGuard checks wallet/agent payment requests **before** money moves and
+returns a deterministic verdict: **ALLOW**, **QUEUE** (wait for the owner),
+or **BLOCK**. Code decides; a model only explains.
+
+- **Public checker** (`docs/`): enter a request, get the verdict and the
+  rule that fired, with a replayable verification trace. It asks for no
+  wallet and signs nothing.
+- **Browser extension** (`extension/`, optional local test): wraps the
+  wallet provider on websites and shows its review before the wallet
+  prompt. Manual install for now; use a throwaway profile with an
+  empty/test wallet.
+- **One shared policy**: `docs/policy.js` and `extension/policy.js` are
+  byte-identical (policy v1.0.1); CI
+  (`.github/workflows/policy-parity.yml`) fails if they ever differ, and
+  `test/policy-bypass.test.js` pins the bypass cases (Permit2 nested
+  allowances, DAI-style `allowed:true`, `increaseAllowance`,
+  `wallet_sendCalls` batches, `eth_signTransaction`, unknown methods).
+
+Honest limits: the extension does not know a transaction's USD value yet,
+so on a real site a transfer QUEUEs for the owner instead of auto-ALLOW;
+the next proof sought is QUEUE → owner Continue → landed on-chain, plus a
+second person running it.
+
+## Hackathon context
 
 **Track:** SERV Hackathon Edition 02 — **Kite** (with GoKiteAI)
 **Stack:** SERV Reasoning + SERV Graphs (OpenServ) · Kite Agent Passport (`kpass`) · x402 · TypeScript
 
-## Pitch
+The checker above grew out of the hackathon build below: a procurement
+agent whose every payment passes the same deterministic policy gate.
+
+## Pitch (hackathon build)
 
 Giving an AI agent your money is easy. Giving it your money *safely* is the
 product. KiteGuard is a personal procurement agent built on Kite Passport:
