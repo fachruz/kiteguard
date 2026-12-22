@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "KiteGuard \u2014 Wallet Guard",
-  "version": "1.0.3",
-  "description": "KiteGuard review popup before a transaction/signature request reaches MetaMask/Bitget. Policy v1.0.1; BLOCK override is a deliberate two-step action. Receipts are stored only in this browser. Holds no keys, sends no funds.",
+  "version": "1.0.4",
+  "description": "KiteGuard review popup before a transaction/signature request reaches MetaMask/Bitget. Policy v1.0.2; BLOCK override is a deliberate two-step action. Receipts are stored only in this browser. Holds no keys, sends no funds.",
   "content_scripts": [
     {
       "matches": [

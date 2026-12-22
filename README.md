@@ -14,7 +14,7 @@ or **BLOCK**. Code decides; a model only explains.
   prompt. Manual install for now; use a throwaway profile with an
   empty/test wallet.
 - **One shared policy**: `docs/policy.js` and `extension/policy.js` are
-  byte-identical (policy v1.0.1);
+  byte-identical (policy v1.0.2);
   `scripts/check-policy-parity.sh` and `test/policy-bypass.test.js` fail
   if they ever differ, and the tests pin the bypass cases (Permit2 nested
   allowances, DAI-style `allowed:true`, `increaseAllowance`,
@@ -135,7 +135,7 @@ DECISION node later started failing on the platform (HTTP 402 despite
 available workspace credit), so on 22 Dec 2026 the seal moved to
 "KiteGuard Audit Graph v2 — deterministic receipt seal"
 (`gr_206a5109c0b617fb`), where every node is a SCRIPT and code alone
-decides. It sealed 5 real extension receipts (QUEUE decisions on
+decides. It sealed five QUEUE decisions from the builder's own session (on
 PancakeSwap, exported at the user's request) and completed `INTACT`
 with head hash `ceda04be…` — byte-identical to the canonical local
 seal from `src/audit-graph.ts` — at $0.00 run cost

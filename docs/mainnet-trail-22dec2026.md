@@ -1,15 +1,18 @@
 # KiteGuard mainnet trail — 22 December 2026
 
-This is the permanent record of the day KiteGuard's proof chain closed
-end to end on a real site, with a real wallet, and was sealed on
-OpenServ. Everything below was observed live on 22 Dec 2026 (WIB,
+On 22 Dec 2026, five wallet-request decisions (all QUEUE) from the
+builder's own PancakeSwap session were exported and sealed, and the
+OpenServ head hash matched the local seal. That is the claim this
+record supports — no more. The session's unlimited-approval BLOCK is
+described below but is not inside the sealed chain. Everything below was observed live on 22 Dec 2026 (WIB,
 UTC+7). Limits are stated as plainly as the results.
 
 Try it yourself: https://fachruz.github.io/kiteguard/ — the checker on
 that page runs the exact policy code the extension runs
 (`docs/policy.js` and `extension/policy.js` are byte-identical,
-policy v1.0.1, SHA-256
-`f5046335d51f3ddf9fbf52dab6efa14e7ab34d613af918b050bca048d1462468`).
+policy v1.0.1 at the time of this trail; the current policy is
+v1.0.2, SHA-256
+`95214d682612ac0f5f9b7fe727df15e3d1d98d070e2c145dedb06e52e5306471`).
 
 ## Chronology
 
@@ -99,16 +102,27 @@ its DECISION node blocked by the platform 402.
 
 ## The chain, in one line
 
-Extension guards the wallet on a real DEX → BLOCK stops the unlimited
-approval, QUEUE pauses the rest for the owner → receipts recorded
-locally → exported only at the user's request → sealed into a hash
-chain → verified INTACT on OpenServ with the same head hash, for $0.00.
+Five QUEUE decisions from the builder's own PancakeSwap session →
+exported at the user's request → sealed into a hash chain → OpenServ
+audit graph v2 returned INTACT with the same head hash, for $0.00.
+The BLOCK and override path were observed in the same session but
+their receipts are not part of this sealed package.
 
 The model proposes and explains; deterministic code decides whether
 money may move — and now deterministic code also seals the proof.
 
 ## Honest limits
 
+- **The BLOCK is not in the sealed chain.** All five sealed receipts
+  are QUEUE with `override: false`. The unlimited-approval BLOCK rests
+  on the builder's account and screenshots, not on the seal.
+- **Receipts are unsigned local records.** They live in editable
+  `chrome.storage.local`, were sealed after the fact, and carry no
+  signature, chain ID, calldata, value, or transaction hash. The seal
+  proves this package hashes to the published head and later edits are
+  detectable; it does not prove the receipts are authentic or tie them
+  to Base or to any transaction. INTACT on a first-time seal says
+  little about what happened before sealing.
 - **No verified landed transaction hash from this PancakeSwap
   session.** The receipts prove the guard's decisions (BLOCK, override
   path, QUEUE continues) and the contract-call request reaching the

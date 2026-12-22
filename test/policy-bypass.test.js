@@ -25,7 +25,7 @@ test("policy copies are byte-identical", () => {
   assert.strictEqual(
     crypto.createHash("sha256").update(a).digest("hex"),
     crypto.createHash("sha256").update(b).digest("hex"));
-  assert.strictEqual(policy.POLICY_VERSION, "1.0.1");
+  assert.strictEqual(policy.POLICY_VERSION, "1.0.2");
 });
 
 test("Permit2 max uint160 allowance nested in details -> BLOCK", () => {
@@ -141,4 +141,14 @@ test("all verdict strings are English", () => {
     const text = out.title + " " + out.reason + " " + out.lines.join(" ");
     assert.ok(!/\b(Berhenti|Tunggu|Situs|Metode|Tujuan|Jenis|Nilai|Aturan)\b/.test(text), text);
   }
+});
+
+test("read-only provider-state methods -> ALLOW, not QUEUE", () => {
+  for (const m of ["metamask_getProviderState", "wallet_getCallsStatus", "eth_accounts", "wallet_getCapabilities"]) {
+    const out = ev(m, []);
+    assert.strictEqual(out.verdict, "allow", m);
+    assert.strictEqual(out.rule, "R_READ_ONLY", m);
+  }
+  // unknown methods still QUEUE: allowlist stays explicit
+  assert.strictEqual(ev("metamask_unknownThing", []).verdict, "queue");
 });

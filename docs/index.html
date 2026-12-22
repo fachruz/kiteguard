@@ -58,8 +58,8 @@
        <a href="https://github.com/fachruz/kiteguard/blob/main/docs/policy.js"><code>docs/policy.js</code></a>;
        the browser extension loads
        <a href="https://github.com/fachruz/kiteguard/blob/main/extension/policy.js"><code>extension/policy.js</code></a>.
-       The two files are byte-identical (policy v1.0.1), SHA-256:<br>
-       <code class="hash">f5046335d51f3ddf9fbf52dab6efa14e7ab34d613af918b050bca048d1462468</code><br>
+       The two files are byte-identical (policy v1.0.2), SHA-256:<br>
+       <code class="hash">95214d682612ac0f5f9b7fe727df15e3d1d98d070e2c145dedb06e52e5306471</code><br>
        <span class="muted">The form below builds a real EIP-1193 request (the same
        shape a website sends a wallet) and that shared policy file decodes and
        decides it. Every verdict names the rule that fired. One disclosed
@@ -165,7 +165,7 @@
     </ol>
     <p class="muted">Honest note: manual install (Load unpacked) for now; Chrome may show a
        developer-mode reminder.</p>
-    <p class="muted">Extension v1.0.3 (policy v1.0.1, verdicts unchanged): a BLOCK
+    <p class="muted">Extension v1.0.4 (policy v1.0.2: read-only provider-state methods no longer QUEUE): a BLOCK
        popup's main button still closes without forwarding. Continuing past a
        BLOCK is a deliberate two-step override — "I understand the risk", a
        second warning naming the spender, then "Continue anyway". Every BLOCK,
@@ -176,9 +176,13 @@
        Nothing is sent to a server. At the user's request, exported receipts
        can be sealed by the deterministic OpenServ audit graph v2
        (<code>gr_206a5109c0b617fb</code>, all SCRIPT nodes): on 22 Dec 2026 it
-       sealed 5 real QUEUE receipts from PancakeSwap and completed
-       <b>INTACT</b> with a head hash matching the local canonical seal,
-       at $0.00 run cost. Full record:
+       sealed five QUEUE decisions from the builder's own PancakeSwap
+       session and completed <b>INTACT</b> with a head hash matching the
+       local canonical seal, at $0.00 run cost. Stated plainly: the
+       unlimited-approval BLOCK from that session is not inside the sealed
+       chain, and the receipts are unsigned local records without chain ID,
+       calldata, or a transaction hash — the seal proves the package has
+       not changed since sealing, not that the events are authentic. Full record:
        <a href="https://github.com/fachruz/kiteguard/blob/main/docs/mainnet-trail-22dec2026.md">mainnet trail, 22 Dec 2026</a>.</p>
   </div>
 

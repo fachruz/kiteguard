@@ -16,6 +16,9 @@
  *           policyVersion, forwarded }.
  * forwarded: "wallet" (ALLOW), "owner" (QUEUE: waits), "prevented" (BLOCK).
  *
+ * v1.0.2 (22 Dec 2026): read-only provider-state methods
+ * (metamask_getProviderState, wallet_getCallsStatus) join the explicit
+ * read-only allowlist instead of QUEUEing for owner review.
  * v1.0.1 (22 Dec 2026): closes five bypasses found in external review —
  * Permit2 max uint160 allowance nested in details, DAI-style permit with
  * allowed:true, increaseAllowance with a max value, unlimited approval
@@ -25,7 +28,7 @@
  */
 (function (global) {
   "use strict";
-  var POLICY_VERSION = "1.0.1";
+  var POLICY_VERSION = "1.0.2";
   var UNLIMITED = (1n << 200n);
   var UINT160_MAX = (1n << 160n) - 1n;
   var READ_ONLY = {
@@ -46,6 +49,7 @@
     eth_simulateV1: 1, eth_syncing: 1, eth_uninstallFilter: 1,
     net_listening: 1, net_peerCount: 1, net_version: 1,
     wallet_getCapabilities: 1, wallet_getPermissions: 1,
+    wallet_getCallsStatus: 1, metamask_getProviderState: 1,
     web3_clientVersion: 1, web3_sha3: 1
   };
   var GUARDED = {
