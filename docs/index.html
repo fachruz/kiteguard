@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>KiteGuard — check a request before your wallet signs</title>
+<title>KiteGuard — open-source payment request checker</title>
 <style>
   :root{--bg:#0d1117;--card:#161b22;--line:#30363d;--text:#e6edf3;--muted:#9aa7b4;
         --allow:#2ea043;--queue:#d29922;--block:#f85149;--accent:#58a6ff}
@@ -44,7 +44,8 @@
 <body>
 <main>
 
-  <h1>KiteGuard checks a payment request before your wallet signs.</h1>
+  <h1>KiteGuard — payment request checker</h1>
+  <p class="sub">Open-source project: <a href="https://github.com/fachruz/kiteguard">github.com/fachruz/kiteguard</a>. This demonstration page is read-only. It does not request a signature and does not move funds; connecting a wallet is optional and only shows the public address and network.</p>
   <p class="sub">Deterministic rules return <b>ALLOW</b>, <b>QUEUE</b> (wait for the owner),
      or <b>BLOCK</b>. Code decides; a model only explains. This page runs the same
      checks as the KiteGuard browser extension, on a request you enter yourself.
@@ -62,9 +63,7 @@
 
   <h2>1. Connect your wallet (optional, read-only)</h2>
   <div class="card">
-    <p class="muted" style="margin-top:0">Shows your address and network so the check
-       below is about your real wallet. KiteGuard never asks for a seed phrase and
-       cannot move funds.</p>
+    <p class="muted" style="margin-top:0">Optional. Shows the public address and network for context. No signature is requested on this page, and the checker below also works without connecting.</p>
     <button class="primary" id="btn-connect" type="button">Connect wallet</button>
     <p class="muted" id="wallet-status">No wallet connected. The checker below works without one.</p>
   </div>
@@ -76,20 +75,20 @@
     <div>
       <button class="preset" type="button" data-preset="transfer">Small transfer</button>
       <button class="preset" type="button" data-preset="approve">Limited token approval</button>
-      <button class="preset" type="button" data-preset="unlimited">Unlimited approval</button>
+      <button class="preset" type="button" data-preset="unlimited">Approval without a limit</button>
       <button class="preset" type="button" data-preset="allnft">setApprovalForAll</button>
-      <button class="preset" type="button" data-preset="blind">Blind eth_sign</button>
+      <button class="preset" type="button" data-preset="ethsign">eth_sign request</button>
     </div>
 
     <label for="f-type">Request type</label>
     <select id="f-type">
       <option value="transfer">Transfer (native coin / token)</option>
       <option value="approve">Token approval, limited amount</option>
-      <option value="unlimited">Token approval, unlimited</option>
+      <option value="unlimited">Token approval, no amount limit</option>
       <option value="setapprovalforall">setApprovalForAll (all NFTs/tokens in a collection)</option>
       <option value="permit">Permit signature (typed data), limited</option>
-      <option value="permit-unlimited">Permit signature, unlimited</option>
-      <option value="eth-sign">eth_sign (blind hash signature)</option>
+      <option value="permit-unlimited">Permit signature, no amount limit</option>
+      <option value="eth-sign">eth_sign (hash signature)</option>
       <option value="personal-sign">Message signature (personal_sign)</option>
     </select>
 
@@ -119,19 +118,19 @@
     <pre id="r-receipt"></pre>
   </div>
 
-  <h2>3. Install the extension for real protection</h2>
+  <h2>3. Browser extension</h2>
   <div class="card">
-    <p style="margin-top:0">This page only checks what you type. The extension checks
-       <b>every</b> request a site sends to your wallet, before MetaMask/Bitget opens:
-       unlimited approvals, setApprovalForAll, unlimited permits and blind eth_sign are
-       blocked and never reach the wallet; everything else queues for your click.</p>
+    <p style="margin-top:0">This page checks values entered in the form. The extension applies the same
+       policy rules to requests from websites before the wallet prompt opens. Requests
+       outside the configured policy receive a BLOCK verdict; other requests wait for
+       the owner to continue or cancel.</p>
     <ol>
       <li>Download the extension source:
           <a href="https://github.com/fachruz/kiteguard/tree/main/extension">github.com/fachruz/kiteguard/tree/main/extension</a>
           (Code → Download ZIP, extract the <code>extension</code> folder).</li>
       <li>Open <code>chrome://extensions</code>, turn on <b>Developer mode</b>,
           click <b>Load unpacked</b>, choose the <code>extension</code> folder.</li>
-      <li>Use any DEX/dApp as usual. The KiteGuard popup appears before your wallet.</li>
+      <li>Open a website that uses a wallet. The KiteGuard review appears before the wallet prompt.</li>
     </ol>
     <p class="muted">Honest note: manual install (Load unpacked) for now; Chrome may show a
        developer-mode reminder. The extension holds no keys and cannot send funds.</p>
@@ -141,7 +140,7 @@
     <p><b>Honest limits.</b> Checks on this page sign nothing; full protection needs the
        extension. No external user has run it yet, and no ALLOW transaction has landed
        on-chain through the extension — those are the next proofs being sought.
-       The $40 BLOCK in earlier material was an injection test, not a real payment saved.
+       The $40 BLOCK in earlier material was a test request, not a completed payment.
        On a real 0.1 USDC swap the KiteGuard QUEUE popup appeared first, the owner clicked
        continue, then MetaMask failed the transaction for insufficient gas; it did not land.</p>
     <p>Repo: <a href="https://github.com/fachruz/kiteguard">github.com/fachruz/kiteguard</a> ·
@@ -160,12 +159,12 @@
     var amt = (req.amountUsd != null && req.amountUsd >= 0) ? req.amountUsd : null;
 
     if (req.type === "eth-sign") {
-      return { verdict: "BLOCK", rule: "R_BLIND_SIGN",
-        reason: "eth_sign asks for a blind hash signature. You cannot see what you approve, so KiteGuard does not forward it to the wallet." };
+      return { verdict: "BLOCK", rule: "R_HASH_SIGN",
+        reason: "eth_sign signs a hash without readable request details, so the policy returns BLOCK." };
     }
     if (req.type === "unlimited" || req.type === "permit-unlimited") {
       return { verdict: "BLOCK", rule: "R_UNLIMITED_APPROVAL",
-        reason: "Unlimited approval: the spender could take this token later, in any amount, without asking again. Blocked before the wallet." };
+        reason: "This approval has no amount limit, so it is outside the configured policy." };
     }
     if (req.type === "setapprovalforall") {
       return { verdict: "BLOCK", rule: "R_SET_APPROVAL_FOR_ALL",
@@ -200,7 +199,7 @@
     approve:   { type: "approve",  amount: 10,  to: "", origin: "" },
     unlimited: { type: "unlimited", amount: "", to: "", origin: "" },
     allnft:    { type: "setapprovalforall", amount: "", to: "", origin: "" },
-    blind:     { type: "eth-sign", amount: "", to: "", origin: "" }
+    ethsign:     { type: "eth-sign", amount: "", to: "", origin: "" }
   };
 
   function $(id) { return document.getElementById(id); }
