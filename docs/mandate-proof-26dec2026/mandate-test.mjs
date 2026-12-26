@@ -11,7 +11,12 @@
  *
  * Run from repo root: npm run build && node docs/mandate-proof-26dec2026/mandate-test.mjs
  */
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import assert from "node:assert/strict";
 import { decide, MANDATE } from "./mandate-engine.mjs";
+const here = dirname(fileURLToPath(import.meta.url));
 console.log("[mandate-test] engine: src/policy.ts evaluateMandate via mandate-engine.mjs");
 
 /* ------------------------------ cases ---------------------------------- */
