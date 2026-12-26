@@ -24,16 +24,23 @@ unchanged and the correction is recorded separately. The mandate's
 "written before the run" timestamp is from our own script; there is
 no external (GitHub) proof for this run.
 
-## Repeat it
+## Repeat it (clean clone, no wallet)
 
-    node run-mandate.mjs        # ALLOW -> BLOCK -> QUEUE -> BLOCK, one uncut run
-    node shadow.mjs             # shadow/pantau: verdicts only, blocks/signs nothing, no wallet needed
-    node break-it.mjs --examples
-    node break-it.mjs '{"serviceId":"anchor-x402","amountUsd":0.001,"recurring":true}'
-    node mandate-test.mjs       # original 4 independent cases
+From the repo root:
 
-Node 22.6+ (imports the repo's real `src/policy.ts`). Set `POLICY_PATH`
-if the policy engine lives elsewhere.
+    npm run build
+    node docs/mandate-proof-26dec2026/run-mandate.mjs   # ALLOW -> BLOCK -> QUEUE -> BLOCK, one uncut run
+    node docs/mandate-proof-26dec2026/shadow.mjs        # shadow/pantau: verdicts only, blocks/signs nothing
+    node docs/mandate-proof-26dec2026/break-it.mjs --examples
+    node docs/mandate-proof-26dec2026/break-it.mjs '{"serviceId":"anchor-x402","amountUsd":0.001,"recurring":true}'
+    node docs/mandate-proof-26dec2026/mandate-test.mjs  # original 4 independent cases
+    node scripts/shadow.mjs                              # same engine, labelled shadow set
+    npm test
+
+All mandate logic is the repo engine `src/policy.ts`
+`evaluateMandate` (built to `dist/`); `mandate-engine.mjs` in this
+folder is wiring only (loads `mandate.json`, binds anchor-x402 to its
+payTo/asset/network), not a second copy of the logic.
 
 ## What is proven (26 Dec 2026, this folder)
 
@@ -48,7 +55,7 @@ if the policy engine lives elsewhere.
   cases: 11/12 correct, false-blocks 0, false-allows 1
   (`shadow-report.json`). Labels are ours; not external validation.
 - Break-it mode needs no wallet. First attack run leaked 5/12; four
-  leaks were fixed same day in the mandate layer, one remains open:
+  leaks were fixed same day, one remains open:
   injection paraphrase reaches ALLOW. See `BREAK-IT.md`.
 - Balance evidence read-only (`balance-evidence.json`): Passport
   $0.167 USDC on Base before and after, unchanged. Transfer history
@@ -60,9 +67,10 @@ if the policy engine lives elsewhere.
 
 ## What is NOT proven yet
 
-- The mandate layer (`mandate.mjs`) is not merged into the repo engine
-  (`src/policy.ts` has no once-only/recurring/allowlist concept).
-  Mandate claims apply to this layer until merged.
+- The live run on 26 Dec used a local mandate layer that was not yet
+  in the repo engine; it has since been merged into `src/policy.ts`
+  (`evaluateMandate`, incl. recipient binding) and the scripts above
+  now run that same engine code. The live log itself is unchanged.
 - The three held invoices in the live run are constructed test
   examples, not real attacks. `signerCalled: false` is our own code's
   record, not independent proof; the balance delta (exactly 0.001)
@@ -80,5 +88,5 @@ tepat pembayaran ALLOW. Catatan dry-run di log live salah salin;
 koreksinya di CORRECTION.md, log asli tidak diubah. Timestamp mandat
 dari skrip sendiri, belum ada bukti luar GitHub. Mode pantau
 mencatat verdik tanpa memblokir/menandatangani: 11/12 benar, salah
-blokir 0, salah lolos 1. Yang belum: lapisan mandat belum masuk
-engine repo dan belum ada pengguna luar.
+blokir 0, salah lolos 1. Yang belum: belum ada pengguna luar;
+lapisan mandat kini masuk engine repo.

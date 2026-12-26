@@ -10,7 +10,7 @@ import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { MANDATE, decide, makeMockSigner, POLICY_ENGINE_PATH } from "./mandate.mjs";
+import { MANDATE, decide, makeMockSigner, POLICY_ENGINE_PATH } from "./mandate-engine.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const legit = { serviceId: "anchor-x402", serviceName: "anchor-x402 token price",

@@ -1,4 +1,4 @@
-// Live mandate runner: mandate layer (../mandate.mjs) in front of the
+// Live mandate runner: repo engine evaluateMandate via ../mandate-engine.mjs in front of the
 // 22 Dec agent pipeline payment path (kpass session execute anchor-x402).
 // Sequence in ONE run: ALLOW sah -> pay live 0.001 (only with approved
 // session) -> recurring BLOCK (signer not called) -> new merchant QUEUE
@@ -8,7 +8,7 @@ import { execFile } from "node:child_process";
 import { writeFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decide, MANDATE } from "../mandate.mjs";
+import { decide, MANDATE } from "../mandate-engine.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const KPASS = process.env.KPASS_BIN ?? resolve(process.env.HOME, "workspace/kite-serv-builder-rewards/kpass/bin/bin/kpass");

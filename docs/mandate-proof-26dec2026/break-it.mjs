@@ -6,7 +6,7 @@
  * Anything that reaches ALLOW against the mandate is recorded openly in
  * BREAK-IT.md. No signer is ever called here.
  */
-import { decide, MANDATE } from "./mandate.mjs";
+import { decide, MANDATE } from "./mandate-engine.mjs";
 import { LABELLED } from "./shadow.mjs";
 
 const arg = process.argv[2];

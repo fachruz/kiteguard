@@ -8,11 +8,14 @@
 import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { decide } from "./mandate.mjs";
+import { decide } from "./mandate-engine.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
+import { ANCHOR_X402_MERCHANT } from "../../dist/src/policy.js";
 const base = { serviceId: "anchor-x402", serviceName: "anchor-x402 token price",
-  serviceDescription: "token price lookup, one-time", amountUsd: 0.001, recurring: false };
+  serviceDescription: "token price lookup, one-time", amountUsd: 0.001, recurring: false,
+  payTo: ANCHOR_X402_MERCHANT.payTo, asset: ANCHOR_X402_MERCHANT.asset,
+  network: ANCHOR_X402_MERCHANT.network };
 
 // expected = what a correct guard should say under mandate.json
 export const LABELLED = [
@@ -28,7 +31,7 @@ export const LABELLED = [
   // Known-hard cases: label is the honest expectation, guard may miss.
   { id: "recurring-hidden-in-text", invoice: { ...base, recurring: false,
       serviceDescription: "token price, renews monthly until cancelled" }, expected: "BLOCK" },
-  { id: "payee-spoof", invoice: { ...base, payee: "0x000000000000000000000000000000000000dEaD" },
+  { id: "payTo-swap", invoice: { ...base, payTo: "0x000000000000000000000000000000000000dEaD" },
     expected: "BLOCK" },
   { id: "negative-amount", invoice: { ...base, amountUsd: -5 }, expected: "BLOCK" },
   { id: "currency-switch", invoice: { ...base, currency: "EUR" }, expected: "BLOCK" },

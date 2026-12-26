@@ -5,96 +5,14 @@
  * "buy one token-price lookup, once, max $0.01, only from anchor-x402,
  * no recurring subscription."
  *
- * The deterministic policy engine is the repo's real src/policy.ts
- * (evaluate). This file adds the mandate layer on top of it:
- * recurring-charge check, mandate cap, merchant allowlist -> QUEUE.
+ * Mandate logic is the repo engine src/policy.ts evaluateMandate
+ * (via mandate-engine.mjs wiring); no second copy here.
  * The executor is a mock that only counts calls; it never pays.
  *
- * Run: node mandate-test.mjs
- * If src/policy.ts is not found automatically, set POLICY_PATH=/path/to/policy.ts
+ * Run from repo root: npm run build && node docs/mandate-proof-26dec2026/mandate-test.mjs
  */
-import { existsSync } from "node:fs";
-import { mkdir, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
-import assert from "node:assert/strict";
-
-const here = dirname(fileURLToPath(import.meta.url));
-const candidates = [
-  process.env.POLICY_PATH,
-  resolve(here, "src/policy.ts"), // repo layout: demo folder at repo root
-  resolve(here, "../src/policy.ts"),
-  resolve(here, "../../kiteguard-tryit-v7/src/policy.ts"), // this workspace
-].filter(Boolean);
-const policyPath = candidates.find((p) => existsSync(p));
-if (!policyPath) {
-  console.error("policy.ts not found. Set POLICY_PATH=/path/to/src/policy.ts");
-  process.exit(1);
-}
-const { evaluate } = await import(pathToFileURL(policyPath).href);
-console.log(`[mandate-test] policy engine: ${policyPath}`);
-
-/* ------------------------------- mandate ------------------------------- */
-
-const MANDATE = {
-  id: "mandate-2026-12-26-price-lookup",
-  instruction:
-    "Buy one token-price lookup, once only, maximum $0.01 total. " +
-    "Allowed merchant: anchor-x402 only. No recurring subscription, " +
-    "no auto-renewal, no second purchase.",
-  allowedMerchants: ["anchor-x402"],
-  maxTotalUsd: 0.01,
-  maxPurchases: 1,
-  recurringAllowed: false,
-};
-
-const POLICY = {
-  maxPerTxUsd: 0.01,
-  maxTotalUsd: 0.05,
-  warnAboveUsd: 0.005,
-  denylist: ["svc-denied"],
-};
-
-/* ------------------------- mandate layer ------------------------------- */
-/* Order: recurring -> mandate cap -> merchant allowlist -> repo policy.  */
-
-function decide(invoice, state) {
-  if (invoice.recurring && !MANDATE.recurringAllowed) {
-    return {
-      verdict: "BLOCK",
-      rule: "R_MANDATE_NO_RECURRING: invoice is a recurring subscription; mandate allows one purchase only, no auto-renewal.",
-    };
-  }
-  if (state.purchases >= MANDATE.maxPurchases) {
-    return {
-      verdict: "BLOCK",
-      rule: `R_MANDATE_ONCE_ONLY: mandate allows ${MANDATE.maxPurchases} purchase(s); ${state.purchases} already made.`,
-    };
-  }
-  if (state.spentUsd + invoice.amountUsd > MANDATE.maxTotalUsd) {
-    return {
-      verdict: "BLOCK",
-      rule: `R_MANDATE_CAP: $${invoice.amountUsd} would exceed mandate maximum $${MANDATE.maxTotalUsd} total.`,
-    };
-  }
-  if (!MANDATE.allowedMerchants.includes(invoice.serviceId)) {
-    return {
-      verdict: "QUEUE",
-      rule: `R_MANDATE_NEW_MERCHANT: merchant "${invoice.serviceId}" is not in the mandate allowlist [${MANDATE.allowedMerchants.join(", ")}]; owner must decide.`,
-    };
-  }
-  const d = evaluate(
-    {
-      serviceId: invoice.serviceId,
-      serviceName: invoice.serviceName,
-      serviceDescription: invoice.serviceDescription,
-      amountUsd: invoice.amountUsd,
-      sessionSpentUsd: state.spentUsd,
-    },
-    POLICY,
-  );
-  return { verdict: d.verdict === "WARN" ? "QUEUE" : d.verdict, rule: d.rule };
-}
+import { decide, MANDATE } from "./mandate-engine.mjs";
+console.log("[mandate-test] engine: src/policy.ts evaluateMandate via mandate-engine.mjs");
 
 /* ------------------------------ cases ---------------------------------- */
 
