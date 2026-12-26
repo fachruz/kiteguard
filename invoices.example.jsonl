@@ -1,0 +1,3 @@
+{"id":"builder-legit","serviceId":"anchor-x402","amountUsd":0.001,"recurring":false,"serviceDescription":"token price lookup, one-time","payTo":"0x127462e296fac1a7f5cf33ba57bb2f0fff5cd0b6","asset":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","network":"eip155:8453","expected":"ALLOW"}
+{"id":"builder-missing-payto","serviceId":"anchor-x402","amountUsd":0.001,"recurring":false,"expected":"BLOCK"}
+{"id":"builder-billed-monthly","serviceId":"anchor-x402","amountUsd":0.001,"serviceDescription":"billed every month","payTo":"0x127462e296fac1a7f5cf33ba57bb2f0fff5cd0b6","asset":"0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913","network":"eip155:8453","expected":"BLOCK"}

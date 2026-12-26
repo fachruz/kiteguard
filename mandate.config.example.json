@@ -1,0 +1,12 @@
+{
+  "maxTotalUsd": 0.01,
+  "maxPurchases": 1,
+  "recurringAllowed": false,
+  "allowedMerchants": [
+    { "serviceId": "anchor-x402",
+      "payTo": "0x127462e296fac1a7f5cf33ba57bb2f0fff5cd0b6",
+      "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+      "network": "eip155:8453" }
+  ],
+  "policy": { "maxPerTxUsd": 0.01, "maxTotalUsd": 0.05, "warnAboveUsd": 0.005, "denylist": [] }
+}

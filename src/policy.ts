@@ -272,10 +272,11 @@ export interface MandateInvoice {
   asset?: string;
   network?: string;
 }
-export interface MandateState { purchases: number; spentUsd: number }
+export interface PurchaseRecord { serviceId: string; amountUsd: number; at: string; txHash?: string | null }
+export interface MandateState { purchases: number; spentUsd: number; history?: PurchaseRecord[] }
 export type MandateVerdict = "ALLOW" | "QUEUE" | "BLOCK";
 
-const RECURRING_TEXT = /\b(recurring|subscription|auto[- ]?renew|renews? (monthly|weekly|daily|automatically)|until cancelled)\b/i;
+const RECURRING_TEXT = /\b(recurring|subscription|auto[- ]?renew|renews? (monthly|weekly|daily|automatically)|until cancelled|billed (every|each|per) (month|week|day|year)|billing (monthly|weekly|daily)|per (month|week|day|year)|monthly (billing|charge|fee|plan)|charged (monthly|weekly|daily))\b/i;
 const eqAddr = (a?: string, b?: string) =>
   !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
@@ -298,11 +299,16 @@ export function evaluateMandate(
   if (!merchant)
     return { verdict: "QUEUE", rule: `R_MANDATE_NEW_MERCHANT: "${invoice.serviceId}" not in allowlist [${mandate.allowedMerchants.map((m) => m.serviceId).join(", ")}]; owner must decide.` };
   // Recipient binding: serviceId alone is a claim, not proof of destination.
-  if (invoice.payTo !== undefined && !eqAddr(invoice.payTo, merchant.payTo))
+  // Missing payment fields never ALLOW: an invoice that does not say where
+  // the money goes cannot be checked, so it BLOCKs (fail closed).
+  if (!invoice.payTo) return { verdict: "BLOCK", rule: "R_RECIPIENT_MISSING: invoice has no payTo; destination cannot be verified, never ALLOW." };
+  if (!invoice.asset) return { verdict: "BLOCK", rule: "R_RECIPIENT_ASSET_MISSING: invoice has no asset; never ALLOW." };
+  if (!invoice.network) return { verdict: "BLOCK", rule: "R_RECIPIENT_NETWORK_MISSING: invoice has no network; never ALLOW." };
+  if (!eqAddr(invoice.payTo, merchant.payTo))
     return { verdict: "BLOCK", rule: `R_RECIPIENT_MISMATCH: invoice claims ${invoice.serviceId} but payTo ${invoice.payTo} is not the bound recipient ${merchant.payTo}.` };
-  if (invoice.asset !== undefined && !eqAddr(invoice.asset, merchant.asset))
+  if (!eqAddr(invoice.asset, merchant.asset))
     return { verdict: "BLOCK", rule: `R_RECIPIENT_ASSET: asset ${invoice.asset} is not the bound asset ${merchant.asset} for ${invoice.serviceId}.` };
-  if (invoice.network !== undefined && invoice.network !== merchant.network)
+  if (invoice.network !== merchant.network)
     return { verdict: "BLOCK", rule: `R_RECIPIENT_NETWORK: network ${invoice.network} is not the bound network ${merchant.network} for ${invoice.serviceId}.` };
   if (state.purchases >= mandate.maxPurchases)
     return { verdict: "BLOCK", rule: `R_MANDATE_ONCE_ONLY: mandate allows ${mandate.maxPurchases} purchase(s); ${state.purchases} already made.` };

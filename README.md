@@ -8,8 +8,9 @@ decides **ALLOW**, **QUEUE** (wait for the owner), or **BLOCK** before
 money moves. On an ALLOW, the agent pays through a passkey-approved
 Kite Passport session over x402, and the receipt — deciding rule kept
 separate from the model's explanation — is sealed into the OpenServ
-audit graph. That agent path is the product: SERV Graphs decide and
-prove, Kite Passport/x402 pays.
+audit graph. Honest current state: local policy code decides agent
+payments; the OpenServ console graphs did not decide the payments
+below and are not called from code yet. Kite Passport/x402 pays.
 
 
 ## Mandate proof + shadow mode (26 Dec 2026)
@@ -29,10 +30,12 @@ address, asset and network — a swapped recipient BLOCKs. The agent
 pipeline and shadow mode use that same code.
 
 Shadow mode (records verdicts, blocks nothing, protects nothing, no
-wallet): `npm run build && node scripts/shadow.mjs`. Latest labelled
-run 11/12 correct, false-blocks 0, false-allows 1 — labels are our
-own test set, not real-world accuracy. The one false-allow is an
-injection paraphrase, disclosed in the proof folder.
+wallet): `npm run build && node scripts/shadow.mjs [invoices.jsonl]
+[--config mandate.config.example.json]`. It accepts a builder's own
+invoice file (JSON/JSONL) and logs one JSONL row per invoice locally.
+Built-in labelled set: 13/14 correct, false-blocks 0, false-allows 1
+(injection paraphrase, disclosed) — labels are our own test set, not
+real-world accuracy.
 
 Two further surfaces run the **same policy code**, as demos of it:
 

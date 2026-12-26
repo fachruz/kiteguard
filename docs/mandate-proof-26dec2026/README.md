@@ -35,6 +35,7 @@ From the repo root:
     node docs/mandate-proof-26dec2026/break-it.mjs '{"serviceId":"anchor-x402","amountUsd":0.001,"recurring":true}'
     node docs/mandate-proof-26dec2026/mandate-test.mjs  # original 4 independent cases
     node scripts/shadow.mjs                              # same engine, labelled shadow set
+    node scripts/shadow.mjs invoices.example.jsonl --config mandate.config.example.json  # builder invoices
     npm test
 
 All mandate logic is the repo engine `src/policy.ts`
@@ -51,16 +52,20 @@ payTo/asset/network), not a second copy of the logic.
   legit $0.001 ALLOW (signer called once), recurring invoice BLOCK
   (signer 0), unknown merchant QUEUE (signer 0, owner rejection
   simulated and recorded), second purchase BLOCK once-only (signer 0).
-- Shadow mode records verdicts and blocks nothing. Over 12 labelled
-  cases: 11/12 correct, false-blocks 0, false-allows 1
-  (`shadow-report.json`). Labels are ours; not external validation.
+- Shadow mode records verdicts and blocks nothing, protects nothing.
+  Built-in labelled set now 14 cases: 13/14 correct, false-blocks 0,
+  false-allows 1 (injection paraphrase). Labels are ours; not
+  external validation, not real-world accuracy. It also accepts a
+  builder invoice file; see root README.
 - Break-it mode needs no wallet. First attack run leaked 5/12; four
   leaks were fixed same day, one remains open:
   injection paraphrase reaches ALLOW. See `BREAK-IT.md`.
-- Balance evidence read-only (`balance-evidence.json`): Passport
-  $0.167 USDC on Base before and after, unchanged. Transfer history
-  was NOT fully verified (public RPC log chunks failed); no complete
-  history claim is made.
+- Balance evidence read-only (`balance-evidence.json`), DRY-RUN only:
+  Passport $0.167 USDC on Base before and after the dry run, unchanged
+  (mock signer, no payment). The LIVE run balance is the
+  0.167000 -> 0.166000 line above. Transfer history was NOT fully
+  verified (public RPC log chunks failed); the only on-chain claim is
+  the single checked transaction above.
 - Bypass boundary written down in `BYPASS-BOUNDARY.md`: an agent
   holding a raw private key or a second payment path bypasses the
   guard entirely.
@@ -73,8 +78,9 @@ payTo/asset/network), not a second copy of the logic.
   now run that same engine code. The live log itself is unchanged.
 - The three held invoices in the live run are constructed test
   examples, not real attacks. `signerCalled: false` is our own code's
-  record, not independent proof; the balance delta (exactly 0.001)
-  and the single on-chain transfer are the external corroboration.
+  record, not independent proof; external corroboration is only the
+  balance delta (exactly 0.001) and the one transaction checked
+  on-chain above. No complete transfer-history claim is made.
 - No external user. Shadow mode has never run beside another builder's
   agent; the one-week offer is drafted in `TAWARAN-BUILDER.md`, unsent.
 - Injection screening is pattern-based and misses paraphrases.

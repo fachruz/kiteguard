@@ -16,7 +16,7 @@
  * Without --live it is a dry run: policy verdict only, no payment.
  */
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { evaluateMandate, ANCHOR_X402_MERCHANT, type Mandate } from "./policy.js";
@@ -88,20 +88,45 @@ async function main(): Promise<number> {
       : `receipts/agent-run-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
   );
 
+  // Persistent purchase history: once-only must survive restarts.
+  // State file: $KITEGUARD_STATE or .kiteguard-state.json (local, owner-owned).
+  const statePath = resolve(process.env.KITEGUARD_STATE ?? ".kiteguard-state.json");
+  let state: { purchases: number; spentUsd: number; history: Array<{serviceId:string;amountUsd:number;at:string;txHash?:string|null}> } =
+    { purchases: 0, spentUsd: 0, history: [] };
+  try { state = { ...state, ...JSON.parse(await readFile(statePath, "utf8")) }; } catch { /* first run */ }
+
+  // Step 0: read the server's actual x402 payment request (HTTP 402)
+  // BEFORE any payment, and evaluate THAT — never our own constants.
+  // If the server request cannot be read, fail closed: no ALLOW, no pay.
+  let serverRequest: Record<string, unknown> | null = null;
+  let serverError: string | null = null;
+  try {
+    const res = await fetch(SERVICE.url, { method: SERVICE.method,
+      headers: { "content-type": "application/json" }, body: JSON.stringify(SERVICE.body) });
+    const text = await res.text();
+    const parsed = parseJson(text);
+    const accepts = (parsed?.accepts as Array<Record<string, unknown>> | undefined) ?? [];
+    serverRequest = accepts[0] ?? parsed;
+    if (res.status !== 402 || !serverRequest) serverError = `expected HTTP 402 payment request, got ${res.status}`;
+  } catch (e) { serverError = `server payment request unreadable: ${String(e)}`; }
+  const req = (serverRequest ?? {}) as Record<string, unknown>;
+  const amountRaw = Number(req.maxAmountRequired ?? req.amount ?? NaN);
   const invoice = {
     serviceId: "anchor-x402",
     serviceName: SERVICE.name,
-    serviceDescription: "anchor-x402 token price lookup, symbol ETH",
-    amountUsd: SERVICE.amountUsd,
+    serviceDescription: String(req.description ?? "anchor-x402 token price lookup, symbol ETH"),
+    amountUsd: Number.isFinite(amountRaw) && amountRaw > 0 ? amountRaw / 1e6 : SERVICE.amountUsd,
     recurring: false,
-    payTo: ANCHOR_X402_MERCHANT.payTo,
-    asset: ANCHOR_X402_MERCHANT.asset,
-    network: ANCHOR_X402_MERCHANT.network,
+    payTo: typeof req.payTo === "string" ? req.payTo : undefined,
+    asset: typeof req.asset === "string" ? req.asset : undefined,
+    network: typeof req.network === "string" ? req.network : undefined,
   };
 
-  // Step 1: policy decides first, in this same run.
+  // Step 1: policy decides first, on the server's request + saved history.
   const decidedAt = new Date().toISOString();
-  const decision = evaluateMandate(invoice, MANDATE);
+  const decision = serverError
+    ? { verdict: "BLOCK" as const, rule: `R_SERVER_REQUEST: ${serverError}; fail closed, payment not attempted.` }
+    : evaluateMandate(invoice, MANDATE, state);
   const verdict = decision.verdict;
   const rule = decision.rule;
   console.log(`[kiteguard] ${decidedAt} verdict=${verdict} rule=${rule}`);
@@ -120,6 +145,8 @@ async function main(): Promise<number> {
     verdict,
     rule,
     decidedAt,
+    serverPaymentRequest: serverRequest,
+    stateBefore: state,
     payment: null,
   };
 
@@ -198,6 +225,9 @@ async function main(): Promise<number> {
     console.error("[kiteguard] payment did not complete; see receipt. No tx hash claimed.");
     return 1;
   }
+  state.purchases += 1; state.spentUsd += invoice.amountUsd;
+  state.history.push({ serviceId: invoice.serviceId, amountUsd: invoice.amountUsd, at: finishedAt, txHash });
+  await writeFile(statePath, JSON.stringify(state, null, 2) + "\n", "utf8");
   console.log(`[kiteguard] paid: tx=${txHash} http=${httpStatus}`);
   return 0;
 }

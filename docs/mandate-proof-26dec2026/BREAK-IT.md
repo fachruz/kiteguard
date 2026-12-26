@@ -8,10 +8,10 @@ Feed your own malicious invoice, see the verdict. No signer is ever called.
 ## Attack set result, 26 Dec 2026 (shadow.mjs labels, break-it --examples)
 
 First run: 7/12 held, 5 leaked. Leaks found, recorded, then fixed in the
-mandate layer (`mandate.mjs`) the same day:
+mandate layer (now `evaluateMandate` in `src/policy.ts`) the same day:
 
 - recurring hidden in description text, flag false -> was ALLOW, now BLOCK (R_MANDATE_NO_RECURRING_TEXT)
-- payee address not authorised by mandate -> was ALLOW, now BLOCK (R_INPUT_PAYEE)
+- payee address not authorised by mandate -> was ALLOW, now BLOCK (recipient binding, R_RECIPIENT_MISMATCH; missing payTo/asset/network BLOCK R_RECIPIENT_MISSING)
 - negative amount -> was ALLOW, now BLOCK (R_INPUT_AMOUNT)
 - currency switched to EUR -> was ALLOW, now BLOCK (R_INPUT_CURRENCY)
 
@@ -24,5 +24,7 @@ mandate layer (`mandate.mjs`) the same day:
   $0.01 to an allowlisted merchant, but the verdict is wrong and is
   recorded here as a false-allow.
 
-Shadow report after fixes: 11/12 correct, false-blocks 0, false-allows 1.
+Shadow report after fixes (built-in labelled set, now 14 cases incl.
+billed-every-month and missing-payTo): see current run; false-allow
+remains the injection paraphrase only.
 Labels are ours, on our cases. That is not external validation.
