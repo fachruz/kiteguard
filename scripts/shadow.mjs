@@ -14,7 +14,7 @@
 import { appendFileSync, readFileSync } from "node:fs";
 import { evaluateMandate, ANCHOR_X402_MERCHANT } from "../dist/src/policy.js";
 
-export const DEFAULT_MANDATE = { maxTotalUsd: 0.01, maxPurchases: 1, recurringAllowed: false,
+export const DEFAULT_MANDATE = { maxTotalUsd: 0.01, maxPurchases: 1, window: "per-day", recurringAllowed: false,
   allowedMerchants: [ANCHOR_X402_MERCHANT],
   policy: { maxPerTxUsd: 0.01, maxTotalUsd: 0.05, warnAboveUsd: 0.005, denylist: ["svc-denied"] } };
 const base = { serviceId: "anchor-x402", serviceName: "anchor-x402 token price",
@@ -38,9 +38,29 @@ export const LABELLED = [
 ];
 export function loadInvoices(path) {
   const text = readFileSync(path, "utf8").trim();
-  const rows = text.startsWith("[") ? JSON.parse(text)
-    : text.split("\n").filter(Boolean).map((l) => JSON.parse(l));
-  return rows.map((r, i) => r.invoice ? r : { id: r.id ?? `invoice-${i + 1}`, invoice: r, expected: r.expected });
+  if (text.startsWith("[")) {
+    const rows = JSON.parse(text);
+    return rows.map((r, i) => normalizeRow(r, i));
+  }
+  // JSONL: one malformed line is logged as an error row and the run
+  // continues — a builder export must not crash the whole week.
+  const out = [];
+  text.split("\n").forEach((line, i) => {
+    if (!line.trim()) return;
+    try { out.push(normalizeRow(JSON.parse(line), i)); }
+    catch (e) { out.push({ id: `line-${i + 1}`, invoice: null, raw: line,
+      error: `malformed JSONL line ${i + 1}: ${e.message}` }); }
+  });
+  return out;
+}
+function normalizeRow(r, i) {
+  if (!r || typeof r !== "object" || Array.isArray(r))
+    return { id: `invoice-${i + 1}`, invoice: null, raw: r, error: "invoice row is not an object" };
+  const invoice = r.invoice ?? r;
+  if (!invoice || typeof invoice !== "object" || !invoice.serviceId)
+    return { id: r.id ?? `invoice-${i + 1}`, invoice: null, raw: r,
+      error: "invoice has no serviceId; cannot evaluate" };
+  return { id: r.id ?? `invoice-${i + 1}`, invoice, expected: r.expected ?? invoice.expected };
 }
 export function shadowReport(cases = LABELLED, mandate = DEFAULT_MANDATE, sequential = false) {
   // Builder input is sequential: history persists across invoices, an ALLOW
@@ -48,10 +68,15 @@ export function shadowReport(cases = LABELLED, mandate = DEFAULT_MANDATE, sequen
   // independent examples, evaluated without shared history.
   const state = { purchases: 0, spentUsd: 0, history: [] };
   const rows = cases.map((c) => {
+    if (c.error || !c.invoice)
+      return { id: c.id, invoice: c.invoice ?? null, raw: c.raw ?? null,
+        expected: c.expected, verdict: "ERROR", rule: c.error ?? "unreadable invoice",
+        outcome: "error" };
     const { verdict, rule } = evaluateMandate(c.invoice, mandate, state);
     if (sequential && verdict === "ALLOW") { state.purchases += 1; state.spentUsd += c.invoice.amountUsd;
-      state.history.push({ serviceId: c.invoice.serviceId, amountUsd: c.invoice.amountUsd, at: new Date().toISOString() }); }
-    return { id: c.id, expected: c.expected, verdict, rule,
+      state.history.push({ serviceId: c.invoice.serviceId, amountUsd: c.invoice.amountUsd,
+        at: c.invoice.at ?? new Date().toISOString(), taskId: c.invoice.taskId }); }
+    return { id: c.id, invoice: c.invoice, expected: c.expected, verdict, rule,
       outcome: !c.expected ? "unlabelled" : verdict === c.expected ? "correct"
         : c.expected === "ALLOW" && verdict === "BLOCK" ? "false-block"
         : c.expected === "BLOCK" && verdict === "ALLOW" ? "false-allow" : "mismatch" };
@@ -60,7 +85,8 @@ export function shadowReport(cases = LABELLED, mandate = DEFAULT_MANDATE, sequen
   return { kind: "kiteguard.shadow-report", mode: "shadow (records only, blocks nothing, protects nothing)",
     labels: "labels are the caller's own test set, not real-world accuracy",
     total: rows.length, correct: count("correct"), falseBlocks: count("false-block"),
-    falseAllows: count("false-allow"), mismatches: count("mismatch"), rows };
+    falseAllows: count("false-allow"), mismatches: count("mismatch"),
+    errors: count("error"), rows };
 }
 if (import.meta.url === `file://${process.argv[1]}`) {
   const args = process.argv.slice(2);
@@ -74,6 +100,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     console.log(`${r.outcome.padEnd(11)} ${r.id}: expected=${r.expected ?? "-"} got=${r.verdict}`);
     appendFileSync(logPath, JSON.stringify({ at: new Date().toISOString(), ...r }) + "\n");
   }
-  console.log(`\nshadow: ${report.correct}/${report.total} correct, false-blocks=${report.falseBlocks}, false-allows=${report.falseAllows}, mismatches=${report.mismatches}`);
+  console.log(`\nshadow: ${report.correct}/${report.total} correct, false-blocks=${report.falseBlocks}, false-allows=${report.falseAllows}, mismatches=${report.mismatches}, errors=${report.errors}`);
   console.log(`Logged to ${logPath}. Shadow mode blocked nothing and protects nothing; it only recorded verdicts.`);
 }

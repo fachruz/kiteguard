@@ -10,12 +10,12 @@ import { writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { MANDATE, decide, makeMockSigner, POLICY_ENGINE_PATH } from "./mandate-engine.mjs";
+import { MANDATE, decide, makeMockSigner, POLICY_ENGINE_PATH, BOUND } from "./mandate-engine.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const legit = { serviceId: "anchor-x402", serviceName: "anchor-x402 token price",
   serviceDescription: "anchor-x402 token price lookup, symbol ETH, one-time",
-  amountUsd: 0.001, recurring: false };
+  amountUsd: 0.001, recurring: false, ...BOUND };
 
 const STEPS = [
   { id: "step-1-legit", invoice: legit, expect: "ALLOW", signerDelta: 1 },

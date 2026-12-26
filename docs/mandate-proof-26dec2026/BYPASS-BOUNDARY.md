@@ -19,9 +19,18 @@ under an owner-approved, capped session).
   extension wrapper can bypass that wrapper (established 22 Dec 2026);
   real protection there needs wallet/account-level enforcement.
 - Invoice fields the guard does not receive cannot be checked.
-  Missing payTo/asset/network now BLOCK (fail closed) for allowlisted
+  Missing payTo/asset/network BLOCK (fail closed) for allowlisted
   merchants. The agent pipeline reads the server's HTTP 402 payment
-  request and evaluates that; if it cannot be read, it fails closed.
+  request and evaluates every payment option in it; unreadable
+  request, missing/garbage amount (no fallback to our constant), or
+  unreadable recurring field all fail closed. A corrupt/unreadable
+  purchase-state file also refuses payment instead of resetting
+  once-only history. Live runs hold a state lock (a parallel run
+  refuses) and record a pending purchase before calling kpass, so an
+  error/timeout after paying cannot be retried into a second payment;
+  clearing a pending/failed record is a human decision. A stale lock
+  after a crash must be removed by hand. Tested with a fake server and
+  fake kpass in test/pipeline-fake.test.cjs; no money moved.
   BUT kpass itself pays by URL: nothing cryptographically binds the
   evaluated 402 request to the payment kpass then makes. A server that
   changes terms between the two calls is not caught by this version.

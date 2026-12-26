@@ -56,7 +56,10 @@ payTo/asset/network), not a second copy of the logic.
   Built-in labelled set now 14 cases: 13/14 correct, false-blocks 0,
   false-allows 1 (injection paraphrase). Labels are ours; not
   external validation, not real-world accuracy. It also accepts a
-  builder invoice file; see root README.
+  builder invoice file (offline analysis of exported invoices; log
+  rows carry the full invoice, malformed lines are logged as errors
+  and the run continues, purchase limit applies per UTC day by
+  default so a shadow week fits); see root README.
 - Break-it mode needs no wallet. First attack run leaked 5/12; four
   leaks were fixed same day, one remains open:
   injection paraphrase reaches ALLOW. See `BREAK-IT.md`.

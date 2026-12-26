@@ -16,14 +16,14 @@
  * Without --live it is a dry run: policy verdict only, no payment.
  */
 import { execFile } from "node:child_process";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile, rename, open, unlink } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
 import { evaluateMandate, ANCHOR_X402_MERCHANT, type Mandate } from "./policy.js";
 
 const SERVICE = {
   name: "anchor-x402 token price",
-  url: "https://api.anchor-x402.com/v1/price/token",
+  url: process.env.KITEGUARD_SERVICE_URL ?? "https://api.anchor-x402.com/v1/price/token",
   method: "POST",
   body: { symbol: "ETH" },
   amountUsd: 0.001,
@@ -79,6 +79,49 @@ function dig(obj: unknown, path: string[]): unknown {
   return cur;
 }
 
+
+type State = { purchases: number; spentUsd: number;
+  history: Array<{serviceId:string;amountUsd:number;at:string;txHash?:string|null;taskId?:string;status?:"pending"|"paid"|"failed"}> };
+
+/** Load purchase state. Missing file = first run. Corrupt/unreadable or
+ * wrong shape = refuse to pay: silently resetting once-only history to
+ * zero would ALLOW a second purchase. */
+async function loadState(statePath: string): Promise<{ state: State } | { error: string }> {
+  let raw: string;
+  try { raw = await readFile(statePath, "utf8"); }
+  catch (e) {
+    if ((e as { code?: string }).code === "ENOENT")
+      return { state: { purchases: 0, spentUsd: 0, history: [] } };
+    return { error: `state file unreadable: ${String(e)}` };
+  }
+  try {
+    const parsed = JSON.parse(raw) as Partial<State>;
+    if (typeof parsed.purchases !== "number" || !Number.isFinite(parsed.purchases) || parsed.purchases < 0 ||
+        typeof parsed.spentUsd !== "number" || !Number.isFinite(parsed.spentUsd) || parsed.spentUsd < 0 ||
+        !Array.isArray(parsed.history))
+      return { error: "state file has invalid shape (purchases/spentUsd/history)" };
+    return { state: { purchases: parsed.purchases, spentUsd: parsed.spentUsd, history: parsed.history } };
+  } catch { return { error: "state file is corrupt JSON; refusing to reset purchase history" }; }
+}
+
+async function saveState(statePath: string, state: State): Promise<void> {
+  const tmp = `${statePath}.tmp-${process.pid}`;
+  await writeFile(tmp, JSON.stringify(state, null, 2) + "\n", "utf8");
+  await rename(tmp, statePath);
+}
+
+/** Exclusive lock for live runs: a second parallel run refuses instead
+ * of paying twice. Stale lock after a crash must be removed by hand —
+ * that is deliberate, it forces a human to look at the pending record. */
+async function acquireLock(lockPath: string): Promise<boolean> {
+  try {
+    const fh = await open(lockPath, "wx");
+    await fh.writeFile(String(process.pid));
+    await fh.close();
+    return true;
+  } catch { return false; }
+}
+
 async function main(): Promise<number> {
   const live = process.argv.includes("--live");
   const receiptIdx = process.argv.indexOf("--receipt");
@@ -91,14 +134,30 @@ async function main(): Promise<number> {
   // Persistent purchase history: once-only must survive restarts.
   // State file: $KITEGUARD_STATE or .kiteguard-state.json (local, owner-owned).
   const statePath = resolve(process.env.KITEGUARD_STATE ?? ".kiteguard-state.json");
-  let state: { purchases: number; spentUsd: number; history: Array<{serviceId:string;amountUsd:number;at:string;txHash?:string|null}> } =
-    { purchases: 0, spentUsd: 0, history: [] };
-  try { state = { ...state, ...JSON.parse(await readFile(statePath, "utf8")) }; } catch { /* first run */ }
+  const lockPath = `${statePath}.lock`;
+  if (live && !(await acquireLock(lockPath))) {
+    console.error("[kiteguard] another live run holds the state lock; refusing to pay in parallel.");
+    return 4;
+  }
+  try {
+  const loaded = await loadState(statePath);
+  if ("error" in loaded) {
+    console.error(`[kiteguard] BLOCK R_STATE_UNREADABLE: ${loaded.error}; payment not attempted.`);
+    const receipt = { kind: "kiteguard.agent-receipt", version: 1, runId: randomUUID(),
+      mode: live ? "live" : "dry-run", verdict: "BLOCK",
+      rule: `R_STATE_UNREADABLE: ${loaded.error}; fail closed, payment not attempted.`,
+      decidedAt: new Date().toISOString(), payment: { executed: false, reason: "state unreadable" } };
+    await mkdir(dirname(receiptPath), { recursive: true });
+    await writeFile(receiptPath, JSON.stringify(receipt, null, 2) + "\n", "utf8");
+    return 2;
+  }
+  const state: State = loaded.state;
 
   // Step 0: read the server's actual x402 payment request (HTTP 402)
   // BEFORE any payment, and evaluate THAT — never our own constants.
   // If the server request cannot be read, fail closed: no ALLOW, no pay.
   let serverRequest: Record<string, unknown> | null = null;
+  let serverOptions: Array<Record<string, unknown>> = [];
   let serverError: string | null = null;
   try {
     const res = await fetch(SERVICE.url, { method: SERVICE.method,
@@ -108,25 +167,53 @@ async function main(): Promise<number> {
     const accepts = (parsed?.accepts as Array<Record<string, unknown>> | undefined) ?? [];
     serverRequest = accepts[0] ?? parsed;
     if (res.status !== 402 || !serverRequest) serverError = `expected HTTP 402 payment request, got ${res.status}`;
+    // kpass pays by URL; we cannot choose which accepts[] option it
+    // settles. So EVERY option must be acceptable, or we refuse.
+    serverOptions = accepts.length ? accepts : (serverRequest ? [serverRequest] : []);
   } catch (e) { serverError = `server payment request unreadable: ${String(e)}`; }
-  const req = (serverRequest ?? {}) as Record<string, unknown>;
-  const amountRaw = Number(req.maxAmountRequired ?? req.amount ?? NaN);
-  const invoice = {
-    serviceId: "anchor-x402",
-    serviceName: SERVICE.name,
-    serviceDescription: String(req.description ?? "anchor-x402 token price lookup, symbol ETH"),
-    amountUsd: Number.isFinite(amountRaw) && amountRaw > 0 ? amountRaw / 1e6 : SERVICE.amountUsd,
-    recurring: false,
-    payTo: typeof req.payTo === "string" ? req.payTo : undefined,
-    asset: typeof req.asset === "string" ? req.asset : undefined,
-    network: typeof req.network === "string" ? req.network : undefined,
+  const toInvoice = (req: Record<string, unknown>) => {
+    const rawAmount = req.maxAmountRequired ?? req.amount;
+    const amountText = typeof rawAmount === "string" ? rawAmount
+      : typeof rawAmount === "number" ? String(rawAmount) : "";
+    const amountOk = /^\d+$/.test(amountText) && Number(amountText) > 0;
+    const extra = (req.extra ?? {}) as Record<string, unknown>;
+    const recurringRaw = req.recurring ?? extra.recurring ?? req.subscription ?? extra.subscription;
+    return {
+      amountOk,
+      recurringBad: recurringRaw !== undefined && typeof recurringRaw !== "boolean",
+      invoice: {
+        serviceId: "anchor-x402",
+        serviceName: SERVICE.name,
+        serviceDescription: String(req.description ?? "anchor-x402 token price lookup, symbol ETH"),
+        // No fallback to our constant: a missing/garbage amount is
+        // unreadable, and unreadable fails closed below.
+        amountUsd: amountOk ? Number(amountText) / 1e6 : NaN,
+        recurring: recurringRaw === true,
+        payTo: typeof req.payTo === "string" ? req.payTo : undefined,
+        asset: typeof req.asset === "string" ? req.asset : undefined,
+        network: typeof req.network === "string" ? req.network : undefined,
+      },
+    };
+  };
+  const evaluated = serverOptions.map(toInvoice);
+  const invoice = evaluated[0]?.invoice ?? {
+    serviceId: "anchor-x402", serviceName: SERVICE.name, serviceDescription: "",
+    amountUsd: NaN, recurring: false, payTo: undefined, asset: undefined, network: undefined,
   };
 
   // Step 1: policy decides first, on the server's request + saved history.
   const decidedAt = new Date().toISOString();
+  const optionDecisions = evaluated.map((e) =>
+    !e.amountOk
+      ? { verdict: "BLOCK" as const, rule: "R_SERVER_AMOUNT: payment amount missing or unreadable; fail closed, no fallback amount." }
+      : e.recurringBad
+        ? { verdict: "BLOCK" as const, rule: "R_SERVER_RECURRING: recurring field unreadable; fail closed." }
+        : evaluateMandate(e.invoice, MANDATE, state));
+  const badOption = optionDecisions.find((d) => d.verdict !== "ALLOW");
   const decision = serverError
     ? { verdict: "BLOCK" as const, rule: `R_SERVER_REQUEST: ${serverError}; fail closed, payment not attempted.` }
-    : evaluateMandate(invoice, MANDATE, state);
+    : badOption ?? optionDecisions[0] ??
+      { verdict: "BLOCK" as const, rule: "R_SERVER_REQUEST: no payment option in 402 response; fail closed." };
   const verdict = decision.verdict;
   const rule = decision.rule;
   console.log(`[kiteguard] ${decidedAt} verdict=${verdict} rule=${rule}`);
@@ -179,6 +266,14 @@ async function main(): Promise<number> {
     sessionId = (active?.id as string | undefined) ?? null;
   }
   receipt.sessionId = sessionId;
+  // Record pending BEFORE calling kpass, counted against the mandate.
+  // If kpass errors or times out after actually paying, the pending
+  // record still blocks a retry from paying a second time.
+  const pendingRecord = { serviceId: invoice.serviceId, amountUsd: invoice.amountUsd,
+    at: new Date().toISOString(), txHash: null as string | null, status: "pending" as "pending" | "paid" | "failed" };
+  state.purchases += 1; state.spentUsd += invoice.amountUsd;
+  state.history.push(pendingRecord);
+  await saveState(statePath, state);
   const idempotencyKey = `kiteguard-${receipt.runId as string}`;
   const startedAt = new Date().toISOString();
   const { stdout, stderr, code } = await runKpass([
@@ -222,14 +317,21 @@ async function main(): Promise<number> {
   await writeReceipt();
 
   if (code !== 0 || txHash === null) {
-    console.error("[kiteguard] payment did not complete; see receipt. No tx hash claimed.");
+    // Pending record stays counted: no automatic retry, a human checks
+    // whether money moved before clearing it by hand.
+    pendingRecord.status = "failed";
+    await saveState(statePath, state);
+    console.error("[kiteguard] payment did not complete; pending record kept, no retry. See receipt.");
     return 1;
   }
-  state.purchases += 1; state.spentUsd += invoice.amountUsd;
-  state.history.push({ serviceId: invoice.serviceId, amountUsd: invoice.amountUsd, at: finishedAt, txHash });
-  await writeFile(statePath, JSON.stringify(state, null, 2) + "\n", "utf8");
+  pendingRecord.status = "paid";
+  pendingRecord.txHash = txHash;
+  await saveState(statePath, state);
   console.log(`[kiteguard] paid: tx=${txHash} http=${httpStatus}`);
   return 0;
+  } finally {
+    if (live) await unlink(lockPath).catch(() => {});
+  }
 }
 
 main().then(

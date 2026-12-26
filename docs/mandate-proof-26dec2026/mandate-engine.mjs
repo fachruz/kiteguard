@@ -20,3 +20,6 @@ export function makeMockSigner() {
   const signer = { calls: 0, async sign() { signer.calls += 1; return { dryRun: true, txHash: null }; } };
   return signer;
 }
+
+/** Bound payment fields for legit anchor-x402 invoices in proof scripts. */
+export const BOUND = { payTo: ANCHOR_X402_MERCHANT.payTo, asset: ANCHOR_X402_MERCHANT.asset, network: ANCHOR_X402_MERCHANT.network };

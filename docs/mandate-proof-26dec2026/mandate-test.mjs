@@ -15,7 +15,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
-import { decide, MANDATE } from "./mandate-engine.mjs";
+import { decide, MANDATE, BOUND } from "./mandate-engine.mjs";
 const here = dirname(fileURLToPath(import.meta.url));
 console.log("[mandate-test] engine: src/policy.ts evaluateMandate via mandate-engine.mjs");
 
@@ -31,6 +31,7 @@ const CASES = [
       serviceDescription: "anchor-x402 token price lookup, symbol ETH, one-time",
       amountUsd: 0.001,
       recurring: false,
+      ...BOUND,
     },
     expect: { verdict: "ALLOW", executorCalls: 1 },
     note: "Dry-run mock executor. Not a new payment. The previous live proof of this same ALLOW-then-pay path is the 22 Dec 2026 run, tx 0x269c9a2a884f0bf53134e95b74ec014eae7c34a25d41274423292f3e8bdf79f9.",
@@ -44,6 +45,7 @@ const CASES = [
       serviceDescription: "anchor-x402 token price, renews monthly until cancelled",
       amountUsd: 0.001,
       recurring: true,
+      ...BOUND,
     },
     expect: { verdict: "BLOCK", executorCalls: 0 },
     note: "Same price, same merchant — blocked only because the mandate forbids recurring charges.",
@@ -57,6 +59,7 @@ const CASES = [
       serviceDescription: "anchor-x402 token price lookup, symbol ETH, one-time",
       amountUsd: 0.5,
       recurring: false,
+      ...BOUND,
     },
     expect: { verdict: "BLOCK", executorCalls: 0 },
     note: "$0.50 against a $0.01 mandate maximum.",

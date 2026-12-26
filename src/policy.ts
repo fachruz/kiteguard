@@ -257,6 +257,10 @@ export interface AllowedMerchant {
 export interface Mandate {
   maxTotalUsd: number;
   maxPurchases: number;
+  /** Purchase-count window: "once" (default, whole mandate), "per-day"
+   * (maxPurchases/maxTotalUsd apply per UTC day — fits a shadow week), or
+   * "per-task" (apply per invoice.taskId). */
+  window?: "once" | "per-day" | "per-task";
   recurringAllowed: boolean;
   allowedMerchants: AllowedMerchant[];
   policy: Policy;
@@ -271,8 +275,12 @@ export interface MandateInvoice {
   payTo?: string;
   asset?: string;
   network?: string;
+  /** ISO timestamp of the invoice (window accounting; defaults to now). */
+  at?: string;
+  /** Task identifier, required when mandate.window is "per-task". */
+  taskId?: string;
 }
-export interface PurchaseRecord { serviceId: string; amountUsd: number; at: string; txHash?: string | null }
+export interface PurchaseRecord { serviceId: string; amountUsd: number; at: string; txHash?: string | null; taskId?: string; status?: "pending" | "paid" | "failed" }
 export interface MandateState { purchases: number; spentUsd: number; history?: PurchaseRecord[] }
 export type MandateVerdict = "ALLOW" | "QUEUE" | "BLOCK";
 
@@ -293,8 +301,25 @@ export function evaluateMandate(
     return { verdict: "BLOCK", rule: "R_MANDATE_NO_RECURRING_TEXT: description says recurring/renewing although the recurring flag is false." };
   if (invoice.recurring && !mandate.recurringAllowed)
     return { verdict: "BLOCK", rule: "R_MANDATE_NO_RECURRING: recurring subscription; mandate is one purchase only, no auto-renewal." };
-  if (state.spentUsd + invoice.amountUsd > mandate.maxTotalUsd)
-    return { verdict: "BLOCK", rule: `R_MANDATE_CAP: $${invoice.amountUsd} would exceed mandate maximum $${mandate.maxTotalUsd} total.` };
+  // Window accounting from purchase history. "once" uses the running
+  // totals; per-day/per-task count only records inside the same window,
+  // so a legit invoice tomorrow (or under a new task) is not a false
+  // block, while a second one inside the window still BLOCKs.
+  const windowKind = mandate.window ?? "once";
+  const invoiceAt = invoice.at && Number.isFinite(Date.parse(invoice.at)) ? invoice.at : new Date().toISOString();
+  let windowPurchases = state.purchases;
+  let windowSpentUsd = state.spentUsd;
+  if (windowKind !== "once") {
+    if (windowKind === "per-task" && !invoice.taskId)
+      return { verdict: "BLOCK", rule: "R_MANDATE_TASK_MISSING: mandate window is per-task but invoice has no taskId; never ALLOW." };
+    const inWindow = (state.history ?? []).filter((h) =>
+      windowKind === "per-day" ? h.at.slice(0, 10) === invoiceAt.slice(0, 10)
+                               : h.taskId === invoice.taskId);
+    windowPurchases = inWindow.length;
+    windowSpentUsd = inWindow.reduce((sum, h) => sum + h.amountUsd, 0);
+  }
+  if (windowSpentUsd + invoice.amountUsd > mandate.maxTotalUsd)
+    return { verdict: "BLOCK", rule: `R_MANDATE_CAP: $${invoice.amountUsd} would exceed mandate maximum $${mandate.maxTotalUsd} total${windowKind === "once" ? "" : ` per ${windowKind === "per-day" ? "day" : "task"}`}.` };
   const merchant = mandate.allowedMerchants.find((m) => m.serviceId === invoice.serviceId);
   if (!merchant)
     return { verdict: "QUEUE", rule: `R_MANDATE_NEW_MERCHANT: "${invoice.serviceId}" not in allowlist [${mandate.allowedMerchants.map((m) => m.serviceId).join(", ")}]; owner must decide.` };
@@ -310,12 +335,12 @@ export function evaluateMandate(
     return { verdict: "BLOCK", rule: `R_RECIPIENT_ASSET: asset ${invoice.asset} is not the bound asset ${merchant.asset} for ${invoice.serviceId}.` };
   if (invoice.network !== merchant.network)
     return { verdict: "BLOCK", rule: `R_RECIPIENT_NETWORK: network ${invoice.network} is not the bound network ${merchant.network} for ${invoice.serviceId}.` };
-  if (state.purchases >= mandate.maxPurchases)
-    return { verdict: "BLOCK", rule: `R_MANDATE_ONCE_ONLY: mandate allows ${mandate.maxPurchases} purchase(s); ${state.purchases} already made.` };
+  if (windowPurchases >= mandate.maxPurchases)
+    return { verdict: "BLOCK", rule: `R_MANDATE_ONCE_ONLY: mandate allows ${mandate.maxPurchases} purchase(s)${windowKind === "once" ? "" : ` per ${windowKind === "per-day" ? "day" : "task"}`}; ${windowPurchases} already made in this window.` };
   const d = evaluate(
     { serviceId: invoice.serviceId, serviceName: invoice.serviceName ?? invoice.serviceId,
       serviceDescription: invoice.serviceDescription ?? "", amountUsd: invoice.amountUsd,
-      sessionSpentUsd: state.spentUsd },
+      sessionSpentUsd: windowSpentUsd },
     mandate.policy,
   );
   return { verdict: d.verdict === "WARN" ? "QUEUE" : d.verdict, rule: d.rule };

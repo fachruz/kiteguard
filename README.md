@@ -32,7 +32,12 @@ pipeline and shadow mode use that same code.
 Shadow mode (records verdicts, blocks nothing, protects nothing, no
 wallet): `npm run build && node scripts/shadow.mjs [invoices.jsonl]
 [--config mandate.config.example.json]`. It accepts a builder's own
-invoice file (JSON/JSONL) and logs one JSONL row per invoice locally.
+invoice file (JSON/JSONL, exported by the builder — it does not sit
+beside their agent yet) and logs one JSONL row per invoice locally,
+invoice included; a malformed line is logged as an error and the run
+continues. The mandate purchase limit applies per UTC day by default
+(`window: "per-day"` in the config; `"per-task"` and `"once"` also
+exist), so a shadow week does not false-block day two.
 Built-in labelled set: 13/14 correct, false-blocks 0, false-allows 1
 (injection paraphrase, disclosed) — labels are our own test set, not
 real-world accuracy.
