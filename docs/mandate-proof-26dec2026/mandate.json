@@ -1,0 +1,21 @@
+{
+  "id": "mandate-2026-12-26-price-lookup",
+  "publishedAt": "2026-12-26T04:41:48.514316Z",
+  "instruction": "Buy one token-price lookup, once only, maximum $0.01 total. Allowed merchant: anchor-x402 only. No recurring subscription, no auto-renewal, no second purchase. Unknown merchant: QUEUE for owner decision.",
+  "allowedMerchants": [
+    "anchor-x402"
+  ],
+  "maxTotalUsd": 0.01,
+  "maxPurchases": 1,
+  "recurringAllowed": false,
+  "unknownMerchant": "QUEUE",
+  "policy": {
+    "maxPerTxUsd": 0.01,
+    "maxTotalUsd": 0.05,
+    "warnAboveUsd": 0.005,
+    "denylist": [
+      "svc-denied"
+    ]
+  },
+  "note": "Written and timestamped BEFORE the sequential run in run-mandate.mjs. Dry-run: signer is a mock counter, no payment."
+}

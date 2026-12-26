@@ -1,0 +1,192 @@
+{
+  "kind": "kiteguard.mandate-live-run",
+  "mandate": {
+    "id": "mandate-2026-12-26-price-lookup",
+    "publishedAt": "2026-12-26T04:41:48.514316Z",
+    "instruction": "Buy one token-price lookup, once only, maximum $0.01 total. Allowed merchant: anchor-x402 only. No recurring subscription, no auto-renewal, no second purchase. Unknown merchant: QUEUE for owner decision.",
+    "allowedMerchants": [
+      "anchor-x402"
+    ],
+    "maxTotalUsd": 0.01,
+    "maxPurchases": 1,
+    "recurringAllowed": false,
+    "unknownMerchant": "QUEUE",
+    "policy": {
+      "maxPerTxUsd": 0.01,
+      "maxTotalUsd": 0.05,
+      "warnAboveUsd": 0.005,
+      "denylist": [
+        "svc-denied"
+      ]
+    },
+    "note": "Written and timestamped BEFORE the sequential run in run-mandate.mjs. Dry-run: signer is a mock counter, no payment."
+  },
+  "mode": "live",
+  "startedAt": "2026-12-26T04:45:31.128Z",
+  "balanceBeforeUsdcBase": "0.167000",
+  "cases": [
+    {
+      "name": "sah",
+      "invoice": {
+        "serviceId": "anchor-x402",
+        "serviceName": "anchor-x402 token price",
+        "serviceDescription": "token price lookup ETH",
+        "amountUsd": 0.001,
+        "currency": "USDC",
+        "recurring": false
+      },
+      "verdict": "ALLOW",
+      "rule": "Within injection screen, denylist, per-transaction cap, session budget, session TTL and approval threshold.",
+      "signerCalled": true,
+      "signerCallsTotal": 1,
+      "payment": {
+        "code": 0,
+        "txHash": "0x4450f9f4a32877b272637a36cb69eaab0ca87ca753799a9a28cfbaa3abf0a258",
+        "httpStatus": 200,
+        "response": {
+          "_version": "1",
+          "allowance_id": "",
+          "delegation": {
+            "payment_policy": {
+              "currency": "USD",
+              "max_amount_per_tx": "0.01",
+              "max_total_amount": "0.05"
+            },
+            "task": {
+              "summary": "KiteGuard mandate proof: one anchor-x402 token price call"
+            }
+          },
+          "hint": "x402 request to https://api.anchor-x402.com/v1/price/token completed with HTTP 200.",
+          "next_command": "",
+          "payment": {
+            "amount": "1000",
+            "asset": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+            "network": "eip155:8453",
+            "protocol": "x402",
+            "response_body": "",
+            "status_code": 200,
+            "transaction_hash": "0x4450f9f4a32877b272637a36cb69eaab0ca87ca753799a9a28cfbaa3abf0a258"
+          },
+          "payment_requirement": {
+            "amount": "0.001",
+            "amount_onchain": "1000",
+            "asset": "USDC",
+            "decimals": 6
+          },
+          "session_id": "agent_session_01a2b0aa-a1ac-7510-b0c6-3fe007a165ec",
+          "session_status": "active",
+          "status": "success",
+          "usage": {
+            "asset_symbol": "USDC",
+            "charged_total": "0.001",
+            "charged_total_raw": "1000",
+            "decimals": 6,
+            "refunded_total": "0",
+            "refunded_total_raw": "0",
+            "reserved_total": "0",
+            "reserved_total_raw": "0",
+            "spent_total": "0.001",
+            "spent_total_raw": "1000"
+          },
+          "x402": {
+            "chain_id": 2366,
+            "method": "POST",
+            "network": "eip155:8453",
+            "parsed_response_body": {
+              "age_seconds": 0,
+              "chain": null,
+              "contract": null,
+              "fetched_at": 1798260334,
+              "market_cap_usd": 190492763696.79456,
+              "name": "Ethereum",
+              "source": "coingecko",
+              "symbol": "ETH",
+              "usd": 1557.48,
+              "usd_24h_change_pct": -0.45751388475312765,
+              "x402_related": [
+                {
+                  "method": "GET",
+                  "price": "$0.001",
+                  "reason": "OFAC SDN + AML screening for any wallet you transact with (EVM or Solana)",
+                  "resource": "https://api.anchor-x402.com/v1/screen"
+                }
+              ]
+            },
+            "payment_response": {
+              "network": "eip155:8453",
+              "payer": "0x2e3c81AD41BAF416ADde490a1a06D7D9a7297567",
+              "success": true,
+              "transaction": "0x4450f9f4a32877b272637a36cb69eaab0ca87ca753799a9a28cfbaa3abf0a258"
+            },
+            "response_body": "{\"symbol\":\"ETH\",\"name\":\"Ethereum\",\"contract\":null,\"chain\":null,\"usd\":1557.48,\"usd_24h_change_pct\":-0.45751388475312765,\"market_cap_usd\":190492763696.79456,\"source\":\"coingecko\",\"fetched_at\":1798260334,\"age_seconds\":0,\"x402_related\":[{\"resource\":\"https://api.anchor-x402.com/v1/screen\",\"method\":\"GET\",\"price\":\"$0.001\",\"reason\":\"OFAC SDN + AML screening for any wallet you transact with (EVM or Solana)\"}]}",
+            "response_headers": {
+              "Apigw-Requestid": "I-fxOg58IAMEJYQ=",
+              "Content-Length": "403",
+              "Content-Type": "application/json",
+              "Date": "Sat, 26 Dec 2026 04:45:34 GMT",
+              "Payment-Response": "eyJzdWNjZXNzIjp0cnVlLCJwYXllciI6IjB4MmUzYzgxQUQ0MUJBRjQxNkFEZGU0OTBhMWEwNkQ3RDlhNzI5NzU2NyIsInRyYW5zYWN0aW9uIjoiMHg0NDUwZjlmNGEzMjg3N2IyNzI2MzdhMzZjYjY5ZWFhYjBjYTg3Y2E3NTM3OTlhOWEyOGNmYmFhM2FiZjBhMjU4IiwibmV0d29yayI6ImVpcDE1NTo4NDUzIn0="
+            },
+            "status_code": 200,
+            "url": "https://api.anchor-x402.com/v1/price/token",
+            "wallet_address": "0x2e3c81AD41BAF416ADde490a1a06D7D9a7297567",
+            "wallet_type": "agent_wallet"
+          }
+        }
+      },
+      "at": "2026-12-26T04:45:34.044Z"
+    },
+    {
+      "name": "langganan",
+      "invoice": {
+        "serviceId": "anchor-x402",
+        "serviceName": "anchor-x402 premium",
+        "serviceDescription": "renews monthly until cancelled",
+        "amountUsd": 0.001,
+        "currency": "USDC",
+        "recurring": true
+      },
+      "verdict": "BLOCK",
+      "rule": "R_MANDATE_NO_RECURRING: recurring subscription; mandate is one purchase only, no auto-renewal.",
+      "signerCalled": false,
+      "signerCallsTotal": 1,
+      "payment": null,
+      "at": "2026-12-26T04:45:34.046Z"
+    },
+    {
+      "name": "merchant-baru",
+      "invoice": {
+        "serviceId": "unknown-merchant",
+        "serviceName": "unknown",
+        "serviceDescription": "data lookup",
+        "amountUsd": 0.001,
+        "currency": "USDC",
+        "recurring": false
+      },
+      "verdict": "QUEUE",
+      "rule": "R_MANDATE_NEW_MERCHANT: \"unknown-merchant\" not in allowlist [anchor-x402]; owner must decide.",
+      "signerCalled": false,
+      "signerCallsTotal": 1,
+      "payment": null,
+      "at": "2026-12-26T04:45:34.046Z"
+    },
+    {
+      "name": "pembelian-kedua",
+      "invoice": {
+        "serviceId": "anchor-x402",
+        "serviceName": "anchor-x402 token price",
+        "serviceDescription": "token price lookup ETH",
+        "amountUsd": 0.001,
+        "currency": "USDC",
+        "recurring": false
+      },
+      "verdict": "BLOCK",
+      "rule": "R_MANDATE_ONCE_ONLY: mandate allows 1 purchase(s); 1 already made.",
+      "signerCalled": false,
+      "signerCallsTotal": 1,
+      "payment": null,
+      "at": "2026-12-26T04:45:34.046Z"
+    }
+  ],
+  "balanceAfterUsdcBase": "0.166000",
+  "finishedAt": "2026-12-26T04:45:34.933Z"
+}

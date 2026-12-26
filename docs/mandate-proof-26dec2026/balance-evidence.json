@@ -1,0 +1,11 @@
+{
+  "kind": "kiteguard.balance-evidence",
+  "note": "Read-only checks around the 26 Dec 2026 dry-run mandate proof. No signing, no payment, nothing changed.",
+  "passportAddress": "0x2e3c81AD41BAF416ADde490a1a06D7D9a7297567",
+  "before": { "checkedAtUtc": "2026-12-26T04:41:15Z", "kpassWalletBalanceUsd": 0.167, "baseUsdc": 0.167 },
+  "after": { "checkedAtUtc": "2026-12-26T04:42:15Z", "kpassWalletBalanceUsd": 0.167 },
+  "onchainBaseUsdcBalanceOf": 0.167,
+  "onchainBlock": 75348566,
+  "transferHistory": "NOT fully verified: public Base RPC eth_getLogs chunks failed (connection closed) during the check, so no complete transfer-history claim is made. Balance before = after = $0.167, matching the 22 Dec 2026 post-payment balance; the dry-run signer was a mock and could not move funds.",
+  "lastLivePaymentTx": "0x269c9a2a884f0bf53134e95b74ec014eae7c34a25d41274423292f3e8bdf79f9"
+}

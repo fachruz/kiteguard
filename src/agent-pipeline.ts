@@ -19,7 +19,7 @@ import { execFile } from "node:child_process";
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { randomUUID } from "node:crypto";
-import { evaluate, type PaymentIntent, type Policy } from "./policy.js";
+import { evaluateMandate, ANCHOR_X402_MERCHANT, type Mandate } from "./policy.js";
 
 const SERVICE = {
   name: "anchor-x402 token price",
@@ -30,11 +30,15 @@ const SERVICE = {
   network: "eip155:8453",
 } as const;
 
-const POLICY: Policy = {
+const MANDATE: Mandate = {
+  maxTotalUsd: 0.01, maxPurchases: 1, recurringAllowed: false,
+  allowedMerchants: [ANCHOR_X402_MERCHANT],
+  policy: {
   maxPerTxUsd: 0.01,
   maxTotalUsd: 0.05,
   warnAboveUsd: 0.005,
-  denylist: ["svc-denied"],
+    denylist: ["svc-denied"],
+  },
 };
 
 const KPASS =
@@ -84,18 +88,21 @@ async function main(): Promise<number> {
       : `receipts/agent-run-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
   );
 
-  const intent: PaymentIntent = {
+  const invoice = {
     serviceId: "anchor-x402",
     serviceName: SERVICE.name,
     serviceDescription: "anchor-x402 token price lookup, symbol ETH",
     amountUsd: SERVICE.amountUsd,
-    sessionSpentUsd: 0,
+    recurring: false,
+    payTo: ANCHOR_X402_MERCHANT.payTo,
+    asset: ANCHOR_X402_MERCHANT.asset,
+    network: ANCHOR_X402_MERCHANT.network,
   };
 
   // Step 1: policy decides first, in this same run.
   const decidedAt = new Date().toISOString();
-  const decision = evaluate(intent, POLICY);
-  const verdict = decision.verdict === "WARN" ? "QUEUE" : decision.verdict;
+  const decision = evaluateMandate(invoice, MANDATE);
+  const verdict = decision.verdict;
   const rule = decision.rule;
   console.log(`[kiteguard] ${decidedAt} verdict=${verdict} rule=${rule}`);
 

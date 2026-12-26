@@ -1,0 +1,9 @@
+mandate published: 2026-12-26T04:41:48.514316Z
+run started: 2026-12-26T04:42:29.649Z
+mandate: Buy one token-price lookup, once only, maximum $0.01 total. Allowed merchant: anchor-x402 only. No recurring subscription, no auto-renewal, no second purchase. Unknown merchant: QUEUE for owner decision.
+step-1-legit: ALLOW signerCalls=1 rule=Within injection screen, denylist, per-transaction cap, session budget, session TTL and approval threshold.
+step-2-recurring: BLOCK signerCalls=0 rule=R_MANDATE_NO_RECURRING: recurring subscription; mandate is one purchase only, no auto-renewal.
+step-3-new-merchant: QUEUE signerCalls=0 rule=R_MANDATE_NEW_MERCHANT: "pricefeed-unknown" not in allowlist [anchor-x402]; owner must decide.
+step-4-second-purchase: BLOCK signerCalls=0 rule=R_MANDATE_ONCE_ONLY: mandate allows 1 purchase(s); 1 already made.
+final: purchases=1 spentUsd=0.001 signerCallsTotal=1
+No payment was made. BLOCK/QUEUE steps never reached the signer.

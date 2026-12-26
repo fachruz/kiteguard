@@ -1,0 +1,31 @@
+# Bypass boundary — honest limits
+
+KiteGuard guards only the path that goes through it.
+
+## Guarded path
+Agent proposes invoice -> mandate layer + deterministic policy decide
+ALLOW/QUEUE/BLOCK -> only ALLOW reaches the signer/session executor.
+BLOCK and QUEUE never call the signer (proven by mock signer call
+counts in run-log.json; live session executor is Kite Passport/kpass
+under an owner-approved, capped session).
+
+## Not guarded
+- If the agent holds a raw private key, it can sign and pay without
+  ever asking KiteGuard. The guard is then decoration.
+- If the agent has any second payment path (another wallet, an
+  exchange API key, a pre-approved unlimited allowance), payments on
+  that path are invisible to KiteGuard.
+- A malicious page/process in the same JS realm as the browser
+  extension wrapper can bypass that wrapper (established 22 Dec 2026);
+  real protection there needs wallet/account-level enforcement.
+- Invoice fields the guard does not receive cannot be checked. Payee
+  and currency are now checked when present; a seller who lies in
+  fields the protocol does not bind is a protocol problem, not solved
+  by verdicts.
+- Pattern-based injection screening misses paraphrases (see BREAK-IT.md).
+
+## Design rule that follows
+The agent must never hold an unrestricted key. It holds a capped,
+expiring, owner-approved session (Kite Passport), and every payment
+request on that session passes the mandate check first. Remove either
+half and the protection claim collapses.

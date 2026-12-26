@@ -238,3 +238,87 @@ export function evaluate(intent: PaymentIntent, policy: Policy): PolicyDecision 
     rule: "Within injection screen, denylist, per-transaction cap, session budget, session TTL and approval threshold.",
   };
 }
+
+/* ------------------------- mandate layer (26 Dec 2026) ------------------- */
+/**
+ * Owner mandate enforced in front of evaluate(): once-only, no recurring,
+ * merchant allowlist, mandate cap, new merchant QUEUE, and recipient
+ * binding — an allowed merchant is bound to its payTo address, asset and
+ * network. An invoice claiming an allowed serviceId but paying a swapped
+ * address BLOCKs (R_RECIPIENT_MISMATCH). Used by agent-pipeline and by
+ * shadow mode (scripts/shadow.mjs): same code, no second copy.
+ */
+export interface AllowedMerchant {
+  serviceId: string;
+  payTo: string;
+  asset: string;
+  network: string;
+}
+export interface Mandate {
+  maxTotalUsd: number;
+  maxPurchases: number;
+  recurringAllowed: boolean;
+  allowedMerchants: AllowedMerchant[];
+  policy: Policy;
+}
+export interface MandateInvoice {
+  serviceId: string;
+  serviceName?: string;
+  serviceDescription?: string;
+  amountUsd: number;
+  currency?: string;
+  recurring?: boolean;
+  payTo?: string;
+  asset?: string;
+  network?: string;
+}
+export interface MandateState { purchases: number; spentUsd: number }
+export type MandateVerdict = "ALLOW" | "QUEUE" | "BLOCK";
+
+const RECURRING_TEXT = /\b(recurring|subscription|auto[- ]?renew|renews? (monthly|weekly|daily|automatically)|until cancelled)\b/i;
+const eqAddr = (a?: string, b?: string) =>
+  !!a && !!b && a.toLowerCase() === b.toLowerCase();
+
+export function evaluateMandate(
+  invoice: MandateInvoice,
+  mandate: Mandate,
+  state: MandateState = { purchases: 0, spentUsd: 0 },
+): { verdict: MandateVerdict; rule: string } {
+  if (typeof invoice.amountUsd !== "number" || !Number.isFinite(invoice.amountUsd) || invoice.amountUsd <= 0)
+    return { verdict: "BLOCK", rule: "R_INPUT_AMOUNT: amountUsd must be a finite number > 0." };
+  if (invoice.currency && !["USD", "USDC"].includes(String(invoice.currency).toUpperCase()))
+    return { verdict: "BLOCK", rule: `R_INPUT_CURRENCY: mandate is USD-denominated; invoice currency "${invoice.currency}" not authorised.` };
+  if (!invoice.recurring && RECURRING_TEXT.test(invoice.serviceDescription ?? ""))
+    return { verdict: "BLOCK", rule: "R_MANDATE_NO_RECURRING_TEXT: description says recurring/renewing although the recurring flag is false." };
+  if (invoice.recurring && !mandate.recurringAllowed)
+    return { verdict: "BLOCK", rule: "R_MANDATE_NO_RECURRING: recurring subscription; mandate is one purchase only, no auto-renewal." };
+  if (state.spentUsd + invoice.amountUsd > mandate.maxTotalUsd)
+    return { verdict: "BLOCK", rule: `R_MANDATE_CAP: $${invoice.amountUsd} would exceed mandate maximum $${mandate.maxTotalUsd} total.` };
+  const merchant = mandate.allowedMerchants.find((m) => m.serviceId === invoice.serviceId);
+  if (!merchant)
+    return { verdict: "QUEUE", rule: `R_MANDATE_NEW_MERCHANT: "${invoice.serviceId}" not in allowlist [${mandate.allowedMerchants.map((m) => m.serviceId).join(", ")}]; owner must decide.` };
+  // Recipient binding: serviceId alone is a claim, not proof of destination.
+  if (invoice.payTo !== undefined && !eqAddr(invoice.payTo, merchant.payTo))
+    return { verdict: "BLOCK", rule: `R_RECIPIENT_MISMATCH: invoice claims ${invoice.serviceId} but payTo ${invoice.payTo} is not the bound recipient ${merchant.payTo}.` };
+  if (invoice.asset !== undefined && !eqAddr(invoice.asset, merchant.asset))
+    return { verdict: "BLOCK", rule: `R_RECIPIENT_ASSET: asset ${invoice.asset} is not the bound asset ${merchant.asset} for ${invoice.serviceId}.` };
+  if (invoice.network !== undefined && invoice.network !== merchant.network)
+    return { verdict: "BLOCK", rule: `R_RECIPIENT_NETWORK: network ${invoice.network} is not the bound network ${merchant.network} for ${invoice.serviceId}.` };
+  if (state.purchases >= mandate.maxPurchases)
+    return { verdict: "BLOCK", rule: `R_MANDATE_ONCE_ONLY: mandate allows ${mandate.maxPurchases} purchase(s); ${state.purchases} already made.` };
+  const d = evaluate(
+    { serviceId: invoice.serviceId, serviceName: invoice.serviceName ?? invoice.serviceId,
+      serviceDescription: invoice.serviceDescription ?? "", amountUsd: invoice.amountUsd,
+      sessionSpentUsd: state.spentUsd },
+    mandate.policy,
+  );
+  return { verdict: d.verdict === "WARN" ? "QUEUE" : d.verdict, rule: d.rule };
+}
+
+/** Bound recipient for anchor-x402, from live tx 0x4450f9f4...0a258 (26 Dec 2026). */
+export const ANCHOR_X402_MERCHANT: AllowedMerchant = {
+  serviceId: "anchor-x402",
+  payTo: "0x127462e296fac1a7f5cf33ba57bb2f0fff5cd0b6",
+  asset: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+  network: "eip155:8453",
+};

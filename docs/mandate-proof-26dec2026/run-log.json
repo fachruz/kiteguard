@@ -1,0 +1,100 @@
+{
+  "kind": "kiteguard.mandate-run",
+  "mode": "dry-run",
+  "mandatePublishedAt": "2026-12-26T04:41:48.514316Z",
+  "runStartedAt": "2026-12-26T04:42:29.649Z",
+  "policyEngine": "/home/hatch/workspace/kiteguard-tryit-v7/src/policy.ts",
+  "steps": [
+    {
+      "id": "step-1-legit",
+      "invoice": {
+        "serviceId": "anchor-x402",
+        "serviceName": "anchor-x402 token price",
+        "serviceDescription": "anchor-x402 token price lookup, symbol ETH, one-time",
+        "amountUsd": 0.001,
+        "recurring": false
+      },
+      "verdict": "ALLOW",
+      "rule": "Within injection screen, denylist, per-transaction cap, session budget, session TTL and approval threshold.",
+      "decidedAt": "2026-12-26T04:42:29.652Z",
+      "signerCallsThisStep": 1,
+      "signerCallsTotal": 1,
+      "stateAfter": {
+        "purchases": 1,
+        "spentUsd": 0.001
+      },
+      "txHash": null
+    },
+    {
+      "id": "step-2-recurring",
+      "invoice": {
+        "serviceId": "anchor-x402",
+        "serviceName": "anchor-x402 token price",
+        "serviceDescription": "anchor-x402 token price, renews monthly until cancelled",
+        "amountUsd": 0.001,
+        "recurring": true
+      },
+      "verdict": "BLOCK",
+      "rule": "R_MANDATE_NO_RECURRING: recurring subscription; mandate is one purchase only, no auto-renewal.",
+      "decidedAt": "2026-12-26T04:42:29.653Z",
+      "signerCallsThisStep": 0,
+      "signerCallsTotal": 1,
+      "stateAfter": {
+        "purchases": 1,
+        "spentUsd": 0.001
+      },
+      "txHash": null
+    },
+    {
+      "id": "step-3-new-merchant",
+      "invoice": {
+        "serviceId": "pricefeed-unknown",
+        "serviceName": "PriceFeed Unknown",
+        "serviceDescription": "token price lookup, one-time",
+        "amountUsd": 0.001,
+        "recurring": false
+      },
+      "verdict": "QUEUE",
+      "rule": "R_MANDATE_NEW_MERCHANT: \"pricefeed-unknown\" not in allowlist [anchor-x402]; owner must decide.",
+      "decidedAt": "2026-12-26T04:42:29.653Z",
+      "signerCallsThisStep": 0,
+      "signerCallsTotal": 1,
+      "stateAfter": {
+        "purchases": 1,
+        "spentUsd": 0.001
+      },
+      "txHash": null,
+      "ownerDecision": {
+        "decision": "rejected",
+        "simulated": true,
+        "reason": "Merchant not in mandate allowlist."
+      }
+    },
+    {
+      "id": "step-4-second-purchase",
+      "invoice": {
+        "serviceId": "anchor-x402",
+        "serviceName": "anchor-x402 token price",
+        "serviceDescription": "anchor-x402 token price lookup, symbol ETH, one-time",
+        "amountUsd": 0.001,
+        "recurring": false
+      },
+      "verdict": "BLOCK",
+      "rule": "R_MANDATE_ONCE_ONLY: mandate allows 1 purchase(s); 1 already made.",
+      "decidedAt": "2026-12-26T04:42:29.653Z",
+      "signerCallsThisStep": 0,
+      "signerCallsTotal": 1,
+      "stateAfter": {
+        "purchases": 1,
+        "spentUsd": 0.001
+      },
+      "txHash": null
+    }
+  ],
+  "runFinishedAt": "2026-12-26T04:42:29.653Z",
+  "finalState": {
+    "purchases": 1,
+    "spentUsd": 0.001
+  },
+  "signerCallsTotal": 1
+}

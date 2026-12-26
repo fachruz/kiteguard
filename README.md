@@ -11,6 +11,29 @@ separate from the model's explanation — is sealed into the OpenServ
 audit graph. That agent path is the product: SERV Graphs decide and
 prove, Kite Passport/x402 pays.
 
+
+## Mandate proof + shadow mode (26 Dec 2026)
+
+One mandate, one sequential live run on our own agent/wallet: legit
+0.001 USDC ALLOW paid (tx `0x4450f9f4a32877b272637a36cb69eaab0ca87ca753799a9a28cfbaa3abf0a258`),
+recurring invoice BLOCK, new merchant QUEUE, second purchase BLOCK
+once-only; signer called only for ALLOW; balance 0.167 -> 0.166 USDC.
+Full log, correction note, limits and break-it record:
+`docs/mandate-proof-26dec2026/`. The three held invoices are crafted
+test examples, not real attacks. No external user yet.
+
+The mandate layer now lives in the repo engine (`src/policy.ts`
+`evaluateMandate`: once-only, no recurring, allowlist, mandate cap,
+new-merchant QUEUE) and binds each allowed merchant to its `payTo`
+address, asset and network — a swapped recipient BLOCKs. The agent
+pipeline and shadow mode use that same code.
+
+Shadow mode (records verdicts, blocks nothing, protects nothing, no
+wallet): `npm run build && node scripts/shadow.mjs`. Latest labelled
+run 11/12 correct, false-blocks 0, false-allows 1 — labels are our
+own test set, not real-world accuracy. The one false-allow is an
+injection paraphrase, disclosed in the proof folder.
+
 Two further surfaces run the **same policy code**, as demos of it:
 
 - **Public checker** (`docs/`): enter a request, get the verdict and the

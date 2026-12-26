@@ -1,0 +1,84 @@
+# KiteGuard mandate proof — 26 Dec 2026
+
+One run, one mandate. Dry-run first (mock signer), then one live run
+26 Dec 2026 11:45 WIB with an owner-passkey-approved Kite Passport
+session: legit invoice ALLOW and paid 0.001 USDC, recurring BLOCK,
+unknown merchant QUEUE, second purchase BLOCK. The OpenServ console
+graphs did not decide these payments and are not called from code
+yet; do not claim otherwise.
+
+## Live tx verified on-chain (Base RPC, read-only)
+
+- Tx: https://basescan.org/tx/0x4450f9f4a32877b272637a36cb69eaab0ca87ca753799a9a28cfbaa3abf0a258
+- Status success (0x1), block 75349795.
+- USDC contract `0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913`;
+  Transfer log: from Passport `0x2e3c81AD41BAF416ADde490a1a06D7D9a7297567`
+  to `0x127462e296fac1a7f5cf33ba57bb2f0fff5cd0b6`, amount 1000 raw
+  units = 0.001 USDC. Tx sender is a relayer
+  (`0x8f5cb67b49555e614892b7233cfddebfb746e531`), as expected for x402.
+- Passport balance 0.167000 -> 0.166000 USDC: exactly the ALLOW case.
+
+See CORRECTION.md: the live log's mandate note wrongly says
+"Dry-run... no payment" (copied from the dry-run); the log is
+unchanged and the correction is recorded separately. The mandate's
+"written before the run" timestamp is from our own script; there is
+no external (GitHub) proof for this run.
+
+## Repeat it
+
+    node run-mandate.mjs        # ALLOW -> BLOCK -> QUEUE -> BLOCK, one uncut run
+    node shadow.mjs             # shadow/pantau: verdicts only, blocks/signs nothing, no wallet needed
+    node break-it.mjs --examples
+    node break-it.mjs '{"serviceId":"anchor-x402","amountUsd":0.001,"recurring":true}'
+    node mandate-test.mjs       # original 4 independent cases
+
+Node 22.6+ (imports the repo's real `src/policy.ts`). Set `POLICY_PATH`
+if the policy engine lives elsewhere.
+
+## What is proven (26 Dec 2026, this folder)
+
+- `mandate.json` was written and timestamped (2026-12-26T04:41:48Z)
+  before the run (04:42:06Z): buy one price lookup, once only, max
+  $0.01, anchor-x402 only, no recurring, unknown merchant QUEUE.
+- One sequential run, one state, uncut log (`run-log.json`/`run-log.txt`):
+  legit $0.001 ALLOW (signer called once), recurring invoice BLOCK
+  (signer 0), unknown merchant QUEUE (signer 0, owner rejection
+  simulated and recorded), second purchase BLOCK once-only (signer 0).
+- Shadow mode records verdicts and blocks nothing. Over 12 labelled
+  cases: 11/12 correct, false-blocks 0, false-allows 1
+  (`shadow-report.json`). Labels are ours; not external validation.
+- Break-it mode needs no wallet. First attack run leaked 5/12; four
+  leaks were fixed same day in the mandate layer, one remains open:
+  injection paraphrase reaches ALLOW. See `BREAK-IT.md`.
+- Balance evidence read-only (`balance-evidence.json`): Passport
+  $0.167 USDC on Base before and after, unchanged. Transfer history
+  was NOT fully verified (public RPC log chunks failed); no complete
+  history claim is made.
+- Bypass boundary written down in `BYPASS-BOUNDARY.md`: an agent
+  holding a raw private key or a second payment path bypasses the
+  guard entirely.
+
+## What is NOT proven yet
+
+- The mandate layer (`mandate.mjs`) is not merged into the repo engine
+  (`src/policy.ts` has no once-only/recurring/allowlist concept).
+  Mandate claims apply to this layer until merged.
+- The three held invoices in the live run are constructed test
+  examples, not real attacks. `signerCalled: false` is our own code's
+  record, not independent proof; the balance delta (exactly 0.001)
+  and the single on-chain transfer are the external corroboration.
+- No external user. Shadow mode has never run beside another builder's
+  agent; the one-week offer is drafted in `TAWARAN-BUILDER.md`, unsent.
+- Injection screening is pattern-based and misses paraphrases.
+
+## Arti singkat (Indonesia)
+
+Satu run live 26 Des 11:45 WIB: sah ALLOW bayar 0,001 USDC (tx
+terverifikasi on-chain, blok 75349795), langganan BLOCK, merchant
+baru QUEUE, pembelian kedua BLOCK. Saldo 0,167 -> 0,166, selisih
+tepat pembayaran ALLOW. Catatan dry-run di log live salah salin;
+koreksinya di CORRECTION.md, log asli tidak diubah. Timestamp mandat
+dari skrip sendiri, belum ada bukti luar GitHub. Mode pantau
+mencatat verdik tanpa memblokir/menandatangani: 11/12 benar, salah
+blokir 0, salah lolos 1. Yang belum: lapisan mandat belum masuk
+engine repo dan belum ada pengguna luar.
