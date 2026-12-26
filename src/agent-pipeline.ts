@@ -17,7 +17,8 @@
  */
 import { execFile } from "node:child_process";
 import { mkdir, readFile, writeFile, rename, open, unlink } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
+import { homedir } from "node:os";
 import { randomUUID } from "node:crypto";
 import { evaluateMandate, ANCHOR_X402_MERCHANT, type Mandate } from "./policy.js";
 
@@ -131,9 +132,15 @@ async function main(): Promise<number> {
       : `receipts/agent-run-${new Date().toISOString().replace(/[:.]/g, "-")}.json`,
   );
 
-  // Persistent purchase history: once-only must survive restarts.
-  // State file: $KITEGUARD_STATE or .kiteguard-state.json (local, owner-owned).
-  const statePath = resolve(process.env.KITEGUARD_STATE ?? ".kiteguard-state.json");
+  // Persistent purchase history: once-only must survive restarts AND the
+  // folder the agent happens to run from. Default state lives at a fixed
+  // path, ~/.kiteguard/state.json; $KITEGUARD_STATE overrides it. Running
+  // from two different folders therefore shares one history (within the
+  // same state file — a different $KITEGUARD_STATE is a different history).
+  const statePath = process.env.KITEGUARD_STATE
+    ? resolve(process.env.KITEGUARD_STATE)
+    : join(homedir(), ".kiteguard", "state.json");
+  await mkdir(dirname(statePath), { recursive: true });
   const lockPath = `${statePath}.lock`;
   if (live && !(await acquireLock(lockPath))) {
     console.error("[kiteguard] another live run holds the state lock; refusing to pay in parallel.");

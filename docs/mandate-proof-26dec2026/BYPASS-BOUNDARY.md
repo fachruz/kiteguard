@@ -28,7 +28,10 @@ under an owner-approved, capped session).
   once-only history. Live runs hold a state lock (a parallel run
   refuses) and record a pending purchase before calling kpass, so an
   error/timeout after paying cannot be retried into a second payment;
-  clearing a pending/failed record is a human decision. A stale lock
+  clearing a pending/failed record is a human decision. The default
+  state path is fixed (`~/.kiteguard/state.json`, `$KITEGUARD_STATE`
+  overrides), so the run folder no longer changes the history;
+  once-only still holds only within the same state file. A stale lock
   after a crash must be removed by hand. Tested with a fake server and
   fake kpass in test/pipeline-fake.test.cjs; no money moved.
   BUT kpass itself pays by URL: nothing cryptographically binds the

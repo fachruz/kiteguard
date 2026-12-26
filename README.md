@@ -37,7 +37,13 @@ beside their agent yet) and logs one JSONL row per invoice locally,
 invoice included; a malformed line is logged as an error and the run
 continues. The mandate purchase limit applies per UTC day by default
 (`window: "per-day"` in the config; `"per-task"` and `"once"` also
-exist), so a shadow week does not false-block day two.
+exist), so a shadow week does not false-block day two. Timestamps are
+parsed to real UTC epoch before day accounting (the same moment written
+with a `+07:00` offset lands in the same UTC day); an unparseable
+timestamp BLOCKs. Purchase history lives at a fixed default path,
+`~/.kiteguard/state.json` (`$KITEGUARD_STATE` overrides), so running
+from different folders shares one history — once-only holds within the
+same state file, not across different state files.
 Built-in labelled set: 13/14 correct, false-blocks 0, false-allows 1
 (injection paraphrase, disclosed) — labels are our own test set, not
 real-world accuracy.

@@ -58,3 +58,19 @@ test("per-task window: new task ALLOWs, same task BLOCKs, missing taskId BLOCKs"
   assert.equal(evaluateMandate(legit("task-b"), mandate, state).verdict, "ALLOW");
   assert.equal(evaluateMandate(legit(undefined), mandate, state).verdict, "BLOCK");
 });
+
+test("per-day window is real UTC: same moment in +07:00 BLOCKs; invalid timestamp BLOCKs", async () => {
+  const { shadowReport, DEFAULT_MANDATE } = await import("../scripts/shadow.mjs");
+  const { ANCHOR_X402_MERCHANT } = await import("../dist/src/policy.js");
+  const legit = (at) => ({ serviceId: "anchor-x402", amountUsd: 0.001, recurring: false,
+    serviceDescription: "token price lookup, one-time", at,
+    payTo: ANCHOR_X402_MERCHANT.payTo, asset: ANCHOR_X402_MERCHANT.asset,
+    network: ANCHOR_X402_MERCHANT.network });
+  const report = shadowReport([
+    { id: "utc", invoice: legit("2026-12-27T23:00:00Z"), expected: "ALLOW" },
+    { id: "same-moment-plus7", invoice: legit("2026-12-28T06:00:00+07:00"), expected: "BLOCK" },
+    { id: "invalid-ts", invoice: legit("not-a-timestamp"), expected: "BLOCK" },
+  ], DEFAULT_MANDATE, true);
+  assert.deepEqual(report.rows.map((r) => r.verdict), ["ALLOW", "BLOCK", "BLOCK"]);
+  assert.match(report.rows[2].rule, /R_INPUT_TIMESTAMP/);
+});

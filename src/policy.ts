@@ -306,14 +306,21 @@ export function evaluateMandate(
   // so a legit invoice tomorrow (or under a new task) is not a false
   // block, while a second one inside the window still BLOCKs.
   const windowKind = mandate.window ?? "once";
-  const invoiceAt = invoice.at && Number.isFinite(Date.parse(invoice.at)) ? invoice.at : new Date().toISOString();
+  // Timestamps are parsed to real UTC epoch, never compared as date text:
+  // "2026-12-27T23:00:00Z" and "2026-12-28T06:00:00+07:00" are the same
+  // moment and must land in the same per-day window. An invoice carrying
+  // an unparseable timestamp fails closed instead of silently using now.
+  if (invoice.at !== undefined && !Number.isFinite(Date.parse(invoice.at)))
+    return { verdict: "BLOCK", rule: `R_INPUT_TIMESTAMP: invoice timestamp "${invoice.at}" is not a parseable ISO timestamp; never ALLOW.` };
+  const invoiceMs = invoice.at ? Date.parse(invoice.at) : Date.now();
+  const utcDay = (ms: number) => Math.floor(ms / 86_400_000);
   let windowPurchases = state.purchases;
   let windowSpentUsd = state.spentUsd;
   if (windowKind !== "once") {
     if (windowKind === "per-task" && !invoice.taskId)
       return { verdict: "BLOCK", rule: "R_MANDATE_TASK_MISSING: mandate window is per-task but invoice has no taskId; never ALLOW." };
     const inWindow = (state.history ?? []).filter((h) =>
-      windowKind === "per-day" ? h.at.slice(0, 10) === invoiceAt.slice(0, 10)
+      windowKind === "per-day" ? Number.isFinite(Date.parse(h.at)) && utcDay(Date.parse(h.at)) === utcDay(invoiceMs)
                                : h.taskId === invoice.taskId);
     windowPurchases = inWindow.length;
     windowSpentUsd = inWindow.reduce((sum, h) => sum + h.amountUsd, 0);

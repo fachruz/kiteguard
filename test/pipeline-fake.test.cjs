@@ -122,3 +122,33 @@ test("restart: successful run, next process BLOCKs once-only", async () => {
   assert.equal(h.calls(), 1);
   h.server.close();
 });
+
+test("default state path fixed: two run folders share once-only history", async () => {
+  const h = harness([legitOption]);
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "kg-home-"));
+  const folderA = fs.mkdtempSync(path.join(os.tmpdir(), "kg-folder-a-"));
+  const folderB = fs.mkdtempSync(path.join(os.tmpdir(), "kg-folder-b-"));
+  if (!h.server.listening) await new Promise((r) => h.server.listen(0, "127.0.0.1", r));
+  const url = `http://127.0.0.1:${h.server.address().port}/v1/price/token`;
+  const runFrom = (cwd) => new Promise((resolveRun) => {
+    const env = { ...process.env, HOME: home, KITEGUARD_SERVICE_URL: url,
+      KPASS_BIN: h.fakeKpass, KPASS_SESSION_ID: "fake-session",
+      FAKE_KPASS_COUNT: h.countFile };
+    delete env.KITEGUARD_STATE; // default fixed path must be used
+    const child = spawn(process.execPath,
+      [path.join(__dirname, "..", "dist/src/agent-pipeline.js"), "--live",
+       "--receipt", path.join(cwd, "receipt.json")], { cwd, env });
+    let out = "";
+    child.stdout.on("data", (d) => (out += d));
+    child.stderr.on("data", (d) => (out += d));
+    child.on("close", (code) => resolveRun({ code, out }));
+  });
+  const r1 = await runFrom(folderA);
+  assert.equal(r1.code, 0); assert.equal(h.calls(), 1);
+  assert.ok(fs.existsSync(path.join(home, ".kiteguard", "state.json")),
+    "default state must live at ~/.kiteguard/state.json");
+  const r2 = await runFrom(folderB); // different folder, same default state
+  assert.notEqual(r2.code, 0); assert.match(r2.out, /R_MANDATE_ONCE_ONLY/);
+  assert.equal(h.calls(), 1, "second folder must not pay again");
+  h.server.close();
+});
